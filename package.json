@@ -19,6 +19,7 @@
     "@tauri-apps/plugin-opener": "^2.2.7"
   },
   "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@tailwindcss/vite": "^4.1.0",
     "@tauri-apps/cli": "^2.5.0",
@@ -26,7 +27,7 @@
     "svelte": "^5.28.0",
     "svelte-check": "^4.2.0",
     "tailwindcss": "^4.1.0",
-    "typescript": "^5.8.0",
+    "typescript": "7.1.2",
     "vite": "^8.4.4"
   }
 }
