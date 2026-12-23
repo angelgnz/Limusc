@@ -9,10 +9,11 @@
 }
 
 @layer theme {
-  :root {
+  :root,
+  :root[data-scheme='dark'] {
     color-scheme: dark;
 
-    /* Tono base slate surfaces */
+    /* Limusc base slate surfaces (Dark) */
     --bg: #121417;
     --surface-dim: #0d0f12;
     --surface-low: #181b20;
@@ -36,23 +37,63 @@
     --error: #e58b88;
     --error-container: #691e1c;
 
-    /* Chameleon adaptive tokens (updated dynamically in Cover or System mode) */
+    /* Chameleon adaptive tokens */
     --primary: #a8b5c4;
     --on-primary: #14181e;
-    --accent: #d9a566;
-    --accent-on: #1e1608;
-    --tone-1: #d9a566;
-    --tone-2: #6c7a89;
-    --tone-3: #313742;
-    --bg-tint: color-mix(in oklab, var(--bg) 93%, var(--tone-1) 7%);
-    --surface-tint: color-mix(in oklab, var(--surface-low) 92%, var(--tone-1) 8%);
-    --border-accent: color-mix(in oklab, var(--accent) 75%, var(--outline-variant) 25%);
+    --accent: #e5a855;
+    --accent-on: #14181e;
+    --tone-1: #e5a855;
+    --tone-2: #6898c4;
+    --tone-3: #3d495c;
+    --bg-tint: color-mix(in oklab, var(--bg) 85%, var(--tone-1) 15%);
+    --surface-tint: color-mix(in oklab, var(--surface-low) 84%, var(--tone-1) 16%);
+    --border-accent: color-mix(in oklab, var(--accent) 85%, var(--outline-variant) 15%);
 
     /* Motion */
-    --ease-tono: cubic-bezier(0.2, 0, 0, 1);
+    --ease-limusc: cubic-bezier(0.2, 0, 0, 1);
     --t-cursor: 80ms;
     --t-morph: 220ms;
     --t-palette: 140ms;
+  }
+
+  :root[data-scheme='light'] {
+    color-scheme: light;
+
+    /* Limusc base crisp slate surfaces (Light) */
+    --bg: #f4f6f8;
+    --surface-dim: #e8ecf0;
+    --surface-low: #ffffff;
+    --surface: #edf0f4;
+    --surface-high: #e2e7ed;
+    --surface-highest: #d3dae3;
+
+    /* Text & hairlines */
+    --on-surface: #181c22;
+    --on-surface-muted: #525d6b;
+    --outline: #6c7785;
+    --outline-variant: #c9d1db;
+
+    /* Functional indicators */
+    --secondary: #2e7a56;
+    --secondary-container: #d8efe3;
+    --on-secondary-container: #15422d;
+    --tertiary: #a6691e;
+    --tertiary-on: #ffffff;
+    --tertiary-container: #f8e7cf;
+    --error: #b83d39;
+    --error-container: #fae0df;
+
+    /* Chameleon adaptive tokens */
+    --primary: #3b4b5e;
+    --on-primary: #f8fafc;
+    --accent: #b86f18;
+    --accent-on: #ffffff;
+    --tone-1: #b86f18;
+    --tone-2: #386894;
+    --tone-3: #8c9aab;
+    --bg-tint: color-mix(in oklab, var(--bg) 88%, var(--tone-1) 12%);
+    --surface-tint: color-mix(in oklab, var(--surface-low) 89%, var(--tone-1) 11%);
+    --border-accent: color-mix(in oklab, var(--accent) 82%, var(--outline-variant) 18%);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -95,7 +136,7 @@
   input:focus-visible,
   a:focus-visible,
   [tabindex]:focus-visible {
-    outline: 1px solid var(--accent);
+    outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
 
@@ -121,14 +162,14 @@
 }
 
 @layer components {
-  .tono-morph {
+  .limusc-morph {
     transition:
-      background-color var(--t-morph) var(--ease-tono),
-      border-color var(--t-morph) var(--ease-tono),
-      color var(--t-morph) var(--ease-tono);
+      background-color var(--t-morph) var(--ease-limusc),
+      border-color var(--t-morph) var(--ease-limusc),
+      color var(--t-morph) var(--ease-limusc);
   }
 
-  .tono-kbd {
+  .limusc-kbd {
     font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 500;
@@ -141,17 +182,38 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .tono-mono-nums {
+  .limusc-mono-nums {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
 
-  .tono-range {
+  .limusc-range {
     accent-color: var(--accent);
   }
 
+  /* Active drag state across the app (scoped root cursor) */
+  html.limusc-dragging,
+  html.limusc-dragging * {
+    cursor: grabbing !important;
+    -webkit-user-select: none !important;
+    user-select: none !important;
+  }
+
+  .limusc-draggable {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  .limusc-drag-handle {
+    cursor: grab;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
   /* Native modal dialog styling (Modern Web Guidance) */
-  dialog.tono-dialog {
+  dialog.limusc-dialog {
     padding: 0;
     border: 1px solid var(--outline-variant);
     border-radius: 6px;
@@ -164,24 +226,81 @@
     overflow: hidden;
   }
 
-  dialog.tono-dialog:modal {
+  dialog.limusc-dialog:modal {
     overscroll-behavior: contain;
   }
 
-  dialog.tono-dialog::backdrop {
+  dialog.limusc-dialog::backdrop {
     background: rgba(8, 10, 13, 0.78);
     overflow: hidden;
     overscroll-behavior: contain;
   }
 
-  dialog.tono-dialog:not([open]) {
+  dialog.limusc-dialog:not([open]) {
     display: none;
   }
 }
 
 @media (forced-colors: active) {
-  .tono-kbd,
-  dialog.tono-dialog {
+  .limusc-kbd,
+  dialog.limusc-dialog {
     border: 1px solid CanvasText;
   }
+}
+
+/* Virtualized grid containment */
+.limusc-grid-row {
+  contain: layout style;
+  will-change: transform;
+}
+.limusc-grid-card {
+  contain: layout style paint;
+}
+.limusc-cover-box {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: pixelated;
+}
+
+/* Cover placeholder: shimmer until the image loads */
+.limusc-skeleton {
+  position: relative;
+  background-color: var(--surface-high);
+}
+.limusc-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--surface-highest, var(--surface-low)) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: limusc-shimmer 1.4s linear infinite;
+}
+.limusc-skeleton:has(> .limusc-cover-img.is-loaded)::after {
+  animation: none;
+  display: none;
+}
+.limusc-cover-img {
+  opacity: 0;
+  visibility: hidden;
+}
+.limusc-cover-img.is-loaded {
+  opacity: 1;
+  visibility: visible;
+}
+.limusc-cover-img.is-animated {
+  transition: opacity 120ms ease-out;
+}
+@keyframes limusc-shimmer {
+  to { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .limusc-skeleton::after { animation: none; display: none; }
 }

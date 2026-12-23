@@ -60,6 +60,57 @@ pub fn run_loop(mut rx: mpsc::UnboundedReceiver<AudioCommand>, ctx: EngineContex
                 let snap = ctx.update_state_sync(|s| s.queue = queue.clone());
                 ctx.emit_state(&snap);
             }
+            AudioCommand::EnqueueTracks {
+                tracks,
+                play_next,
+                insert_at,
+            } => {
+                if tracks.is_empty() {
+                    continue;
+                }
+                let items = ctx.build_queue_items(tracks);
+                let current_idx = ctx.state.blocking_read().current_index;
+                let target = match insert_at {
+                    Some(pos) => pos
+                        .clamp(current_idx.map(|ci| ci + 1).unwrap_or(0), queue.len()),
+                    None if play_next => current_idx.map(|ci| ci + 1).unwrap_or(0).min(queue.len()),
+                    None => queue.len(),
+                };
+                for (offset, item) in items.into_iter().enumerate() {
+                    queue.insert(target + offset, item);
+                }
+                let snap = ctx.update_state_sync(|s| s.queue = queue.clone());
+                ctx.emit_state(&snap);
+            }
+            AudioCommand::RemoveQueueItem(remove_idx) => {
+                let current_idx = ctx.state.blocking_read().current_index;
+                let (removed, next_ci) =
+                    crate::audio_engine::apply_queue_remove(&mut queue, current_idx, remove_idx);
+                if removed {
+                    let snap = ctx.update_state_sync(|s| {
+                        s.current_index = next_ci;
+                        s.queue = queue.clone();
+                    });
+                    ctx.emit_state(&snap);
+                }
+            }
+            AudioCommand::ReorderQueueItem { from, to } => {
+                let current_idx = ctx.state.blocking_read().current_index;
+                if crate::audio_engine::apply_queue_reorder(&mut queue, current_idx, from, to) {
+                    let snap = ctx.update_state_sync(|s| s.queue = queue.clone());
+                    ctx.emit_state(&snap);
+                }
+            }
+            AudioCommand::ClearUpcoming => {
+                let current_idx = ctx.state.blocking_read().current_index;
+                if let Some(ci) = current_idx {
+                    queue.truncate(ci + 1);
+                } else {
+                    queue.clear();
+                }
+                let snap = ctx.update_state_sync(|s| s.queue = queue.clone());
+                ctx.emit_state(&snap);
+            }
             AudioCommand::SetVolume(vol) => {
                 let clamped = vol.clamp(0.0, 100.0);
                 ctx.save_volume(clamped);

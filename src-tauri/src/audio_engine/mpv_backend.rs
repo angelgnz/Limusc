@@ -15,6 +15,13 @@ const PROP_CACHE_DUR: u64 = 6;
 const PROP_IDLE: u64 = 7;
 
 fn create_mpv(initial_volume: f64) -> Result<Mpv, libmpv2::Error> {
+    // GTK/WebKitGTK initializes LC_ALL from the user's locale (e.g. es_*);
+    // libmpv strictly requires LC_NUMERIC="C" before mpv_create().
+    #[cfg(unix)]
+    unsafe {
+        libc::setlocale(libc::LC_NUMERIC, c"C".as_ptr());
+    }
+
     let mpv = Mpv::with_initializer(|init| {
         // Pure audio pipeline over PipeWire (no video, no disk cache)
         init.set_option("vid", "no")?;
@@ -78,25 +85,27 @@ fn sync_gapless_window(
     }
 }
 
-/// Clears libmpv playlist entries strictly after `current_mpv_pos` without interrupting
-/// the active stream, then re-populates the gapless prefetch window.
-fn refresh_future_entries(
+/// Removes all libmpv playlist entries strictly after the active track
+/// and re-populates the in-memory gapless prefetch window without interrupting playback.
+fn resync_mpv_future(
     mpv: &Mpv,
     ctx: &EngineContext,
     queue: &mut [QueueItem],
     current_idx: usize,
+    mpv_origin_idx: usize,
     mpv_playlist_len: &mut usize,
 ) {
-    let keep = (current_idx + 1).min(*mpv_playlist_len);
-    for _ in keep..*mpv_playlist_len {
-        let pos_str = keep.to_string();
-        let _ = mpv.command("playlist-remove", &[&pos_str]);
+    let keep_mpv = current_idx.saturating_sub(mpv_origin_idx) + 1;
+    while *mpv_playlist_len > keep_mpv {
+        let _ = mpv.command("playlist-remove", &[&keep_mpv.to_string()]);
+        *mpv_playlist_len -= 1;
     }
-    *mpv_playlist_len = keep;
-    for item in queue.iter_mut().skip(keep) {
+    for item in queue.iter_mut().skip(current_idx + 1) {
         item.prefetched = false;
     }
-    sync_gapless_window(mpv, ctx, queue, mpv_playlist_len, current_idx);
+    let mut abs_len = mpv_origin_idx + *mpv_playlist_len;
+    sync_gapless_window(mpv, ctx, queue, &mut abs_len, current_idx);
+    *mpv_playlist_len = abs_len.saturating_sub(mpv_origin_idx);
 }
 
 fn load_and_play_from(
@@ -253,6 +262,110 @@ pub fn run_loop(mut rx: mpsc::UnboundedReceiver<AudioCommand>, mut ctx: EngineCo
                             mpv_origin_idx = 0;
                             last_mpv_pos = 0;
                             load_and_play_from(&mpv, &mut ctx, &mut queue, 0, &mut mpv_playlist_len);
+                        }
+                        let snap = ctx.update_state_sync(|s| s.queue = queue.clone());
+                        ctx.emit_state(&snap);
+                    }
+                    AudioCommand::EnqueueTracks {
+                        tracks,
+                        play_next,
+                        insert_at,
+                    } => {
+                        if tracks.is_empty() {
+                            continue;
+                        }
+                        let new_items = ctx.build_queue_items(tracks);
+                        let current_idx = ctx.state.blocking_read().current_index;
+                        if let Some(ci) = current_idx {
+                            let target = match insert_at {
+                                Some(pos) => pos.clamp(ci + 1, queue.len()),
+                                None if play_next => (ci + 1).min(queue.len()),
+                                None => queue.len(),
+                            };
+                            for (offset, item) in new_items.into_iter().enumerate() {
+                                queue.insert(target + offset, item);
+                            }
+                            resync_mpv_future(
+                                &mpv,
+                                &ctx,
+                                &mut queue,
+                                ci,
+                                mpv_origin_idx,
+                                &mut mpv_playlist_len,
+                            );
+                            let snap = ctx.update_state_sync(|s| s.queue = queue.clone());
+                            ctx.emit_state(&snap);
+                        } else {
+                            let target = insert_at.unwrap_or(queue.len()).min(queue.len());
+                            for (offset, item) in new_items.into_iter().enumerate() {
+                                queue.insert(target + offset, item);
+                            }
+                            mpv_origin_idx = 0;
+                            last_mpv_pos = 0;
+                            load_and_play_from(&mpv, &mut ctx, &mut queue, 0, &mut mpv_playlist_len);
+                        }
+                    }
+                    AudioCommand::RemoveQueueItem(remove_idx) => {
+                        let current_idx = ctx.state.blocking_read().current_index;
+                        let (removed, next_ci) =
+                            crate::audio_engine::apply_queue_remove(&mut queue, current_idx, remove_idx);
+                        if !removed {
+                            continue;
+                        }
+                        if let Some(ci) = next_ci {
+                            if remove_idx < current_idx.unwrap_or(0) {
+                                mpv_origin_idx = mpv_origin_idx.saturating_sub(1);
+                            } else {
+                                resync_mpv_future(
+                                    &mpv,
+                                    &ctx,
+                                    &mut queue,
+                                    ci,
+                                    mpv_origin_idx,
+                                    &mut mpv_playlist_len,
+                                );
+                            }
+                        }
+                        let snap = ctx.update_state_sync(|s| {
+                            s.current_index = next_ci;
+                            s.queue = queue.clone();
+                        });
+                        ctx.emit_state(&snap);
+                    }
+                    AudioCommand::ReorderQueueItem { from, to } => {
+                        let current_idx = ctx.state.blocking_read().current_index;
+                        let changed =
+                            crate::audio_engine::apply_queue_reorder(&mut queue, current_idx, from, to);
+                        if !changed {
+                            continue;
+                        }
+                        if let Some(ci) = current_idx {
+                            resync_mpv_future(
+                                &mpv,
+                                &ctx,
+                                &mut queue,
+                                ci,
+                                mpv_origin_idx,
+                                &mut mpv_playlist_len,
+                            );
+                        }
+                        let snap = ctx.update_state_sync(|s| s.queue = queue.clone());
+                        ctx.emit_state(&snap);
+                    }
+                    AudioCommand::ClearUpcoming => {
+                        let current_idx = ctx.state.blocking_read().current_index;
+                        if let Some(ci) = current_idx {
+                            queue.truncate(ci + 1);
+                            resync_mpv_future(
+                                &mpv,
+                                &ctx,
+                                &mut queue,
+                                ci,
+                                mpv_origin_idx,
+                                &mut mpv_playlist_len,
+                            );
+                        } else {
+                            queue.clear();
                         }
                         let snap = ctx.update_state_sync(|s| s.queue = queue.clone());
                         ctx.emit_state(&snap);

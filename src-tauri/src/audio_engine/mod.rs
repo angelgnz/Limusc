@@ -17,7 +17,7 @@ use crate::models::{
     PlaybackProgressEvent, PlaybackStateSnapshot, PlaybackStatus, QueueItem, Track,
     TrackChangedEvent, TrackSource,
 };
-use crate::plex_api::PlexClient;
+use crate::providers::MediaHub;
 
 #[derive(Debug)]
 pub enum AudioCommand {
@@ -27,6 +27,17 @@ pub enum AudioCommand {
     },
     EnqueueNext(Track),
     EnqueueAppend(Track),
+    EnqueueTracks {
+        tracks: Vec<Track>,
+        play_next: bool,
+        insert_at: Option<usize>,
+    },
+    RemoveQueueItem(usize),
+    ReorderQueueItem {
+        from: usize,
+        to: usize,
+    },
+    ClearUpcoming,
     Play,
     Pause,
     TogglePause,
@@ -49,14 +60,14 @@ pub struct AudioEngine {
     tx: mpsc::UnboundedSender<AudioCommand>,
     state: Arc<RwLock<PlaybackStateSnapshot>>,
     db: Database,
-    plex: PlexClient,
+    hub: MediaHub,
 }
 
 impl AudioEngine {
     pub fn spawn(
         app: AppHandle,
         db: Database,
-        plex: PlexClient,
+        hub: MediaHub,
         mpris_tx: tokio::sync::broadcast::Sender<MprisNotification>,
     ) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
@@ -78,13 +89,13 @@ impl AudioEngine {
             tx,
             state: Arc::clone(&state),
             db: db.clone(),
-            plex: plex.clone(),
+            hub: hub.clone(),
         };
 
         let ctx = EngineContext {
             app,
             db,
-            plex,
+            hub,
             state,
             mpris_tx,
             last_progress_emit: Instant::now() - Duration::from_secs(1),
@@ -92,7 +103,7 @@ impl AudioEngine {
         };
 
         std::thread::Builder::new()
-            .name("tono-audio-engine".into())
+            .name("limusc-audio-engine".into())
             .spawn(move || {
                 #[cfg(feature = "mpv")]
                 mpv_backend::run_loop(rx, ctx);
@@ -115,13 +126,13 @@ impl AudioEngine {
     }
 
     pub async fn resolve_track_uri(&self, track: &Track) -> AppResult<(String, TrackSource)> {
-        resolve_track_uri(&self.db, &self.plex, track).await
+        resolve_track_uri(&self.db, &self.hub, track).await
     }
 }
 
 pub(crate) async fn resolve_track_uri(
     db: &Database,
-    plex: &PlexClient,
+    hub: &MediaHub,
     track: &Track,
 ) -> AppResult<(String, TrackSource)> {
     // 1. Always prefer verified local file registered in SQLite.
@@ -138,21 +149,21 @@ pub(crate) async fn resolve_track_uri(
     }
 
     // 2. Respect global Offline Only switch.
-    if plex.is_offline_only().await {
+    if hub.is_offline_only().await {
         return Err(AppError::OfflineTrackUnavailable(format!(
             "\"{}\"",
             track.title
         )));
     }
 
-    // 3. Direct Play URL straight from Plex Media Server (no transcode).
-    if track.part_key.is_empty() {
+    // 3. Direct Play URL straight from Plex or Jellyfin (no transcode).
+    if track.part_key.is_empty() && track.provider == crate::models::MediaProvider::Plex {
         return Err(AppError::Audio(format!(
             "La pista \"{}\" no contiene Part.key para Direct Play",
             track.title
         )));
     }
-    let url = plex.build_direct_play_url(&track.part_key).await?;
+    let url = hub.build_direct_play_url(track).await?;
     Ok((url, TrackSource::PlexDirectPlay))
 }
 
@@ -169,7 +180,7 @@ pub(crate) fn resolve_track_source_sync(db: &Database, track: &Track) -> TrackSo
 pub(crate) struct EngineContext {
     pub app: AppHandle,
     pub db: Database,
-    pub plex: PlexClient,
+    pub hub: MediaHub,
     pub state: Arc<RwLock<PlaybackStateSnapshot>>,
     pub mpris_tx: tokio::sync::broadcast::Sender<MprisNotification>,
     pub last_progress_emit: Instant,
@@ -179,7 +190,7 @@ pub(crate) struct EngineContext {
 #[cfg_attr(not(feature = "mpv"), allow(dead_code))]
 impl EngineContext {
     pub fn resolve_uri_blocking(&self, track: &Track) -> AppResult<(String, TrackSource)> {
-        tauri::async_runtime::block_on(resolve_track_uri(&self.db, &self.plex, track))
+        tauri::async_runtime::block_on(resolve_track_uri(&self.db, &self.hub, track))
     }
 
     pub fn update_state_sync<F>(&self, f: F) -> PlaybackStateSnapshot
@@ -253,13 +264,12 @@ impl EngineContext {
             PlaybackStatus::Buffering => "buffering",
             PlaybackStatus::Stopped => "stopped",
         };
-        let plex = self.plex.clone();
-        let rating_key = track.rating_key.clone();
-        let key = track.key.clone();
+        let hub = self.hub.clone();
+        let track_clone = track.clone();
         let pos_ms = snapshot.position_ms;
         let dur_ms = snapshot.duration_ms.max(track.duration_ms);
         tauri::async_runtime::spawn(async move {
-            plex.report_timeline(&rating_key, &key, state_str, pos_ms, dur_ms)
+            hub.report_playback(&track_clone, state_str, pos_ms, dur_ms)
                 .await;
         });
     }
@@ -281,5 +291,120 @@ impl EngineContext {
     pub fn save_volume(&self, volume: f64) {
         let _ = self.db.set_setting("volume", &format!("{volume:.1}"));
         info!("Volume persisted: {volume:.1}%");
+    }
+}
+
+/// Pure helper to remove an upcoming queue entry (never removes the active track).
+/// Returns `(removed, new_current_index)`.
+pub(crate) fn apply_queue_remove(
+    queue: &mut Vec<QueueItem>,
+    current_index: Option<usize>,
+    remove_idx: usize,
+) -> (bool, Option<usize>) {
+    if remove_idx >= queue.len() || Some(remove_idx) == current_index {
+        return (false, current_index);
+    }
+    queue.remove(remove_idx);
+    let next_current = current_index.map(|ci| if remove_idx < ci { ci - 1 } else { ci });
+    (true, next_current)
+}
+
+/// Pure helper to reorder a pending queue entry into `to` (insertion index before removal).
+/// Never moves or displaces past the currently playing track index.
+/// Returns `true` if the order actually changed.
+pub(crate) fn apply_queue_reorder(
+    queue: &mut Vec<QueueItem>,
+    current_index: Option<usize>,
+    from: usize,
+    to: usize,
+) -> bool {
+    let len = queue.len();
+    if from >= len || len < 2 {
+        return false;
+    }
+    if Some(from) == current_index {
+        return false;
+    }
+    let min_allowed = current_index.map(|ci| if from > ci { ci + 1 } else { 0 }).unwrap_or(0);
+    let clamped_to = to.clamp(min_allowed, len);
+    let target = if from < clamped_to {
+        clamped_to.saturating_sub(1)
+    } else {
+        clamped_to
+    }
+    .clamp(min_allowed, len - 1);
+
+    if from == target {
+        return false;
+    }
+
+    let item = queue.remove(from);
+    queue.insert(target, item);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::AudioSpecs;
+
+    fn make_item(id: &str) -> QueueItem {
+        QueueItem {
+            track: Track {
+                provider: crate::models::MediaProvider::Plex,
+                rating_key: id.to_string(),
+                key: format!("/library/metadata/{id}"),
+                album_rating_key: None,
+                artist_rating_key: None,
+                title: format!("Track {id}"),
+                artist_name: "Artist".into(),
+                album_title: "Album".into(),
+                track_index: None,
+                disc_index: None,
+                duration_ms: 1000,
+                thumb_key: None,
+                part_key: String::new(),
+                file_size_bytes: None,
+                specs: AudioSpecs::default(),
+                is_local: false,
+                local_path: None,
+                cover_path: None,
+            },
+            source: TrackSource::PlexDirectPlay,
+            prefetched: false,
+        }
+    }
+
+    fn keys(queue: &[QueueItem]) -> Vec<&str> {
+        queue.iter().map(|q| q.track.rating_key.as_str()).collect()
+    }
+
+    #[test]
+    fn test_queue_remove_respects_current() {
+        let mut q = vec![make_item("1"), make_item("2"), make_item("3")];
+        assert_eq!(apply_queue_remove(&mut q, Some(1), 1), (false, Some(1)));
+        assert_eq!(keys(&q), vec!["1", "2", "3"]);
+
+        assert_eq!(apply_queue_remove(&mut q, Some(1), 2), (true, Some(1)));
+        assert_eq!(keys(&q), vec!["1", "2"]);
+
+        assert_eq!(apply_queue_remove(&mut q, Some(1), 0), (true, Some(0)));
+        assert_eq!(keys(&q), vec!["2"]);
+    }
+
+    #[test]
+    fn test_queue_reorder_moves_upcoming_only() {
+        let mut q = vec![make_item("0"), make_item("1"), make_item("2"), make_item("3")];
+        // Cannot move active track 0
+        assert!(!apply_queue_reorder(&mut q, Some(0), 0, 2));
+        // Move 3 -> before 1
+        assert!(apply_queue_reorder(&mut q, Some(0), 3, 1));
+        assert_eq!(keys(&q), vec!["0", "3", "1", "2"]);
+        // Move 3 -> end (index 4)
+        assert!(apply_queue_reorder(&mut q, Some(0), 1, 4));
+        assert_eq!(keys(&q), vec!["0", "1", "2", "3"]);
+        // Cannot move upcoming track 2 before active track 0
+        assert!(apply_queue_reorder(&mut q, Some(0), 2, 0));
+        assert_eq!(keys(&q), vec!["0", "2", "1", "3"]);
     }
 }

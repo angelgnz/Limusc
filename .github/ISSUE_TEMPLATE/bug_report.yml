@@ -1,5 +1,5 @@
 name: Reporte de error
-description: Reportar un fallo en Tono (audio, Plex, descargas o UI)
+description: Reportar un fallo en Limusc (audio, Plex, descargas o UI)
 title: "[Bug]: "
 labels: ["bug"]
 body:

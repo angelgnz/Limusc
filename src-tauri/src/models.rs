@@ -1,4 +1,64 @@
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
+
+// --- Provider ---
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MediaProvider {
+    #[default]
+    Plex,
+    Jellyfin,
+}
+
+impl MediaProvider {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            MediaProvider::Plex => "plex",
+            MediaProvider::Jellyfin => "jellyfin",
+        }
+    }
+
+    pub fn from_db(value: &str) -> Self {
+        match value {
+            "jellyfin" => MediaProvider::Jellyfin,
+            _ => MediaProvider::Plex,
+        }
+    }
+}
+
+impl fmt::Display for MediaProvider {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+pub fn jf_key(raw_id: &str) -> String {
+    format!("jf:{raw_id}")
+}
+
+pub fn jf_thumb_key(raw_id: &str) -> String {
+    format!("jfimg:{raw_id}")
+}
+
+pub fn parse_provider_key(key: &str) -> (MediaProvider, &str) {
+    if let Some(rest) = key.strip_prefix("jf:") {
+        (MediaProvider::Jellyfin, rest)
+    } else if let Some(rest) = key.strip_prefix("plex:") {
+        (MediaProvider::Plex, rest)
+    } else {
+        (MediaProvider::Plex, key)
+    }
+}
+
+pub fn parse_thumb_key(key: &str) -> (MediaProvider, &str) {
+    if let Some(rest) = key.strip_prefix("jfimg:") {
+        (MediaProvider::Jellyfin, rest)
+    } else {
+        (MediaProvider::Plex, key)
+    }
+}
 
 // --- Auth & Plex Servers ---
 
@@ -56,11 +116,51 @@ pub struct PlexSession {
     pub audio_backend: String,
 }
 
+// --- Auth & Jellyfin ---
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JellyfinPublicInfo {
+    pub server_name: String,
+    pub id: String,
+    pub version: Option<String>,
+    pub quick_connect_enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JellyfinQuickConnectInit {
+    pub secret: String,
+    pub code: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JellyfinQuickConnectPoll {
+    pub authenticated: bool,
+    pub username: Option<String>,
+    pub server_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JellyfinSession {
+    pub authenticated: bool,
+    pub server_url: Option<String>,
+    pub server_id: Option<String>,
+    pub server_name: Option<String>,
+    pub user_id: Option<String>,
+    pub username: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionStatusEvent {
     pub connected: bool,
+    pub plex_connected: bool,
+    pub jellyfin_connected: bool,
     pub server_name: Option<String>,
+    pub jellyfin_server_name: Option<String>,
     pub is_local: bool,
     pub is_relay: bool,
     pub offline_only: bool,
@@ -91,6 +191,8 @@ pub struct AudioSpecs {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Artist {
+    #[serde(default)]
+    pub provider: MediaProvider,
     pub rating_key: String,
     pub title: String,
     pub thumb_key: Option<String>,
@@ -101,6 +203,8 @@ pub struct Artist {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Album {
+    #[serde(default)]
+    pub provider: MediaProvider,
     pub rating_key: String,
     pub artist_rating_key: Option<String>,
     pub artist_name: String,
@@ -108,6 +212,8 @@ pub struct Album {
     pub year: Option<u32>,
     pub thumb_key: Option<String>,
     pub cover_path: Option<String>,
+    #[serde(default)]
+    pub cover_placeholder: Option<String>,
     pub leaf_count: u32,
     pub downloaded_count: u32,
     pub is_downloaded: bool,
@@ -116,7 +222,16 @@ pub struct Album {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CoverAsset {
+    pub path: String,
+    pub placeholder: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Track {
+    #[serde(default)]
+    pub provider: MediaProvider,
     pub rating_key: String,
     pub key: String,
     pub album_rating_key: Option<String>,
@@ -139,6 +254,8 @@ pub struct Track {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Playlist {
+    #[serde(default)]
+    pub provider: MediaProvider,
     pub rating_key: String,
     pub title: String,
     pub leaf_count: u32,
@@ -246,6 +363,8 @@ pub struct TrackChangedEvent {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadedTrackRecord {
+    #[serde(default)]
+    pub provider: MediaProvider,
     pub rating_key: String,
     pub album_rating_key: Option<String>,
     pub artist_rating_key: Option<String>,
@@ -325,7 +444,7 @@ pub struct SystemPalette {
 impl Default for SystemPalette {
     fn default() -> Self {
         Self {
-            name: "Tono Slate".to_string(),
+            name: "Limusc Slate".to_string(),
             source_path: String::new(),
             exists: false,
             primary: "#A8B5C4".to_string(),
