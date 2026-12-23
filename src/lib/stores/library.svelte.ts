@@ -4,6 +4,7 @@ import { extractErrorMessage } from '../utils/colorExtract';
 
 class LibraryStore {
   providerFilter = $state<ProviderFilter>('all');
+  activeArtistFilter = $state<{ ratingKey: string; title: string } | null>(null);
   albums = $state<Album[]>([]);
   artists = $state<Artist[]>([]);
   playlists = $state<Playlist[]>([]);
@@ -13,10 +14,31 @@ class LibraryStore {
   selectedPlaylistTracks = $state<Track[]>([]);
   coverUrls = $state<Record<string, string>>({});
   searchResults = $state<SearchResults>({ artists: [], albums: [], tracks: [], playlists: [] });
+  albumsLoading = $state(false);
+  artistsLoading = $state(false);
+  playlistsLoading = $state(false);
+  albumTracksLoading = $state(false);
+  playlistTracksLoading = $state(false);
+  albumsError = $state<string | null>(null);
+  artistsError = $state<string | null>(null);
+  playlistsError = $state<string | null>(null);
+  albumTracksError = $state<string | null>(null);
+  playlistTracksError = $state<string | null>(null);
   loading = $state(false);
   error = $state<string | null>(null);
 
   private inflightCovers = new Set<string>();
+  private activeLoads = 0;
+
+  private beginLoad() {
+    this.activeLoads += 1;
+    this.loading = true;
+  }
+
+  private endLoad() {
+    this.activeLoads = Math.max(0, this.activeLoads - 1);
+    this.loading = this.activeLoads > 0;
+  }
 
   private activeProviderParam(): MediaProvider | null {
     return this.providerFilter === 'all' ? null : this.providerFilter;
@@ -24,6 +46,7 @@ class LibraryStore {
 
   async setProviderFilter(next: ProviderFilter) {
     this.providerFilter = next;
+    this.activeArtistFilter = null;
     await Promise.allSettled([
       this.loadAlbums(),
       this.loadArtists(),
@@ -31,67 +54,103 @@ class LibraryStore {
     ]);
   }
 
-  async loadAlbums(artistRatingKey?: string) {
-    this.loading = true;
-    this.error = null;
+  async loadAlbums(artist?: string | { ratingKey: string; title: string }) {
+    let artistRatingKey: string | undefined;
+    if (typeof artist === 'object' && artist !== null) {
+      this.activeArtistFilter = artist;
+      artistRatingKey = artist.ratingKey;
+    } else if (typeof artist === 'string') {
+      artistRatingKey = artist;
+    } else {
+      this.activeArtistFilter = null;
+    }
+
+    this.beginLoad();
+    this.albumsLoading = true;
+    this.albumsError = null;
     try {
       this.albums = await api.getAlbums(artistRatingKey, this.activeProviderParam());
+      this.error = null;
     } catch (e) {
-      this.error = extractErrorMessage(e);
+      const msg = extractErrorMessage(e);
+      this.albumsError = msg;
+      this.error = msg;
     } finally {
-      this.loading = false;
+      this.albumsLoading = false;
+      this.endLoad();
     }
   }
 
+  async clearArtistFilter() {
+    this.activeArtistFilter = null;
+    await this.loadAlbums();
+  }
+
   async loadArtists() {
-    this.loading = true;
-    this.error = null;
+    this.beginLoad();
+    this.artistsLoading = true;
+    this.artistsError = null;
     try {
       this.artists = await api.getArtists(this.activeProviderParam());
     } catch (e) {
-      this.error = extractErrorMessage(e);
+      const msg = extractErrorMessage(e);
+      this.artistsError = msg;
+      this.error = msg;
     } finally {
-      this.loading = false;
+      this.artistsLoading = false;
+      this.endLoad();
     }
   }
 
   async loadPlaylists() {
-    this.loading = true;
-    this.error = null;
+    this.beginLoad();
+    this.playlistsLoading = true;
+    this.playlistsError = null;
     try {
       this.playlists = await api.getPlaylists(this.activeProviderParam());
     } catch (e) {
-      this.error = extractErrorMessage(e);
+      const msg = extractErrorMessage(e);
+      this.playlistsError = msg;
+      this.error = msg;
     } finally {
-      this.loading = false;
+      this.playlistsLoading = false;
+      this.endLoad();
     }
   }
 
   async openAlbum(album: Album) {
     this.selectedAlbum = album;
     this.selectedAlbumTracks = [];
-    this.loading = true;
-    this.error = null;
+    this.beginLoad();
+    this.albumTracksLoading = true;
+    this.albumTracksError = null;
     try {
       this.selectedAlbumTracks = await api.getAlbumTracks(album.ratingKey);
     } catch (e) {
-      this.error = extractErrorMessage(e);
+      const msg = extractErrorMessage(e);
+      this.albumTracksError = msg;
+      this.error = msg;
     } finally {
-      this.loading = false;
+      this.albumTracksLoading = false;
+      this.endLoad();
     }
   }
 
   async openPlaylist(playlist: Playlist) {
     this.selectedPlaylist = playlist;
     this.selectedPlaylistTracks = [];
-    this.loading = true;
-    this.error = null;
+    this.beginLoad();
+    this.playlistTracksLoading = true;
+    this.playlistTracksError = null;
     try {
       this.selectedPlaylistTracks = await api.getPlaylistTracks(playlist.ratingKey);
     } catch (e) {
-      this.error = extractErrorMessage(e);
+      const msg = extractErrorMessage(e);
+      this.playlistTracksError = msg;
+      this.error = msg;
     } finally {
-      this.loading = false;
+      this.playlistTracksLoading = false;
+      this.endLoad();
     }
   }
 

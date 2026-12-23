@@ -18,6 +18,12 @@
     { name: 'Violeta', colors: { accent: '#A875F5', secondary: '#5ABFA3', tertiary: '#E89B6C' } },
   ];
 
+  const customColorFields: { key: keyof CustomThemeColors; label: string }[] = [
+    { key: 'accent', label: 'Acento principal' },
+    { key: 'secondary', label: 'Secundario (Local)' },
+    { key: 'tertiary', label: 'Terciario (Descarga)' },
+  ];
+
   // Inline Jellyfin connect state
   let jfMethod = $state<'password' | 'quickconnect'>('password');
   let jfUrl = $state(authStore.jellyfinSession?.serverUrl ?? 'http://localhost:8096');
@@ -90,6 +96,7 @@
           ] as opt (opt.id)}
             <button
               type="button"
+              aria-pressed={themeStore.scheme === opt.id}
               onclick={() => themeStore.setScheme(opt.id as ColorScheme)}
               class="rounded-[3px] px-3.5 py-1 text-[12px] font-medium transition-colors {themeStore.scheme === opt.id
                 ? 'bg-[var(--accent)] text-[var(--accent-on)]'
@@ -113,6 +120,7 @@
           ] as item (item.id)}
             <button
               type="button"
+              aria-pressed={themeStore.mode === item.id}
               onclick={() => themeStore.setMode(item.id as ThemeMode)}
               class="rounded-[4px] border px-3.5 py-1.5 text-[12px] font-medium transition-colors {themeStore.mode === item.id
                 ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-on)]'
@@ -137,23 +145,18 @@
         {:else}
           <div class="mt-3 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-3">
             <div class="grid gap-3 sm:grid-cols-3">
-              {#each [
-                { key: 'accent', label: 'Acento principal' },
-                { key: 'secondary', label: 'Secundario (Local)' },
-                { key: 'tertiary', label: 'Terciario (Descarga)' },
-              ] as field (field.key)}
-                {@const k = field.key as keyof CustomThemeColors}
+              {#each customColorFields as field (field.key)}
                 <label class="flex items-center justify-between gap-2 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-2 text-[12px]">
                   <span class="min-w-0 truncate">
                     <span class="block text-[11px] text-[var(--on-surface-muted)]">{field.label}</span>
                     <span class="block text-[11.5px] text-[var(--on-surface)] limusc-mono-nums uppercase">
-                      {themeStore.customColors[k]}
+                      {themeStore.customColors[field.key]}
                     </span>
                   </span>
                   <input
                     type="color"
-                    value={themeStore.customColors[k]}
-                    oninput={(e) => themeStore.setCustomColor(k, (e.currentTarget as HTMLInputElement).value)}
+                    value={themeStore.customColors[field.key]}
+                    oninput={(e) => themeStore.setCustomColor(field.key, (e.currentTarget as HTMLInputElement).value)}
                     class="h-7 w-9 shrink-0 cursor-pointer rounded-[2px] border border-[var(--outline-variant)] bg-transparent p-0"
                   />
                 </label>
@@ -188,7 +191,7 @@
       </p>
 
       {#if authStore.error}
-        <div class="mt-3 rounded-[4px] border border-[var(--error)] bg-[var(--error-container)] px-3 py-2 text-[12px] text-[var(--on-surface)]">
+        <div role="alert" class="mt-3 rounded-[4px] border border-[var(--error)] bg-[var(--error-container)] px-3 py-2 text-[12px] text-[var(--on-surface)]">
           {authStore.error}
         </div>
       {/if}
@@ -301,15 +304,22 @@
             </div>
           {:else}
             <div class="mt-2.5 flex flex-col gap-2">
-              <input
-                type="url"
-                bind:value={jfUrl}
-                placeholder="http://servidor:8096"
-                class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)] limusc-mono-nums"
-              />
-              <div class="flex gap-1 text-[11px]">
+              <div class="flex flex-col gap-1">
+                <label for="jf-settings-url" class="text-[11px] font-medium text-[var(--on-surface-muted)]">
+                  URL del servidor
+                </label>
+                <input
+                  id="jf-settings-url"
+                  type="url"
+                  bind:value={jfUrl}
+                  placeholder="http://servidor:8096"
+                  class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)] limusc-mono-nums"
+                />
+              </div>
+              <div class="flex gap-1 text-[11px]" role="group" aria-label="Método de inicio de sesión Jellyfin">
                 <button
                   type="button"
+                  aria-pressed={jfMethod === 'password'}
                   onclick={() => (jfMethod = 'password')}
                   class="flex-1 rounded-[3px] border px-2 py-0.5 {jfMethod === 'password' ? 'border-[var(--accent)] text-[var(--on-surface)]' : 'border-[var(--outline-variant)] text-[var(--on-surface-muted)]'}"
                 >
@@ -317,6 +327,7 @@
                 </button>
                 <button
                   type="button"
+                  aria-pressed={jfMethod === 'quickconnect'}
                   onclick={() => (jfMethod = 'quickconnect')}
                   class="flex-1 rounded-[3px] border px-2 py-0.5 {jfMethod === 'quickconnect' ? 'border-[var(--accent)] text-[var(--on-surface)]' : 'border-[var(--outline-variant)] text-[var(--on-surface-muted)]'}"
                 >
@@ -325,19 +336,31 @@
               </div>
               {#if jfMethod === 'password'}
                 <form onsubmit={handleJfPassword} class="flex flex-col gap-1.5">
-                  <input
-                    type="text"
-                    bind:value={jfUser}
-                    required
-                    placeholder="Usuario"
-                    class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)]"
-                  />
-                  <input
-                    type="password"
-                    bind:value={jfPass}
-                    placeholder="Contraseña"
-                    class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)]"
-                  />
+                  <div class="flex flex-col gap-1">
+                    <label for="jf-settings-user" class="text-[11px] font-medium text-[var(--on-surface-muted)]">
+                      Usuario
+                    </label>
+                    <input
+                      id="jf-settings-user"
+                      type="text"
+                      bind:value={jfUser}
+                      required
+                      placeholder="Usuario"
+                      class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)]"
+                    />
+                  </div>
+                  <div class="flex flex-col gap-1">
+                    <label for="jf-settings-pass" class="text-[11px] font-medium text-[var(--on-surface-muted)]">
+                      Contraseña
+                    </label>
+                    <input
+                      id="jf-settings-pass"
+                      type="password"
+                      bind:value={jfPass}
+                      placeholder="Contraseña"
+                      class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)]"
+                    />
+                  </div>
                   <button
                     type="submit"
                     disabled={authStore.loading}

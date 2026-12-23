@@ -1,6 +1,7 @@
 [package]
 name = "limusc"
 version = "0.1.0"
+license = "MIT"
 description = "Limusc — Libre / Linux Music Client para Plex con reproducción gapless y descargas explícitas"
 authors = ["Limusc"]
 edition = "2021"

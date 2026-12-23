@@ -74,6 +74,10 @@
     return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   }
 
+  function albumCover(album: Album): string | null {
+    return libraryStore.getCoverUrl(album.coverPath, album.thumbKey);
+  }
+
   function handleQueryInput(e: Event) {
     query = (e.currentTarget as HTMLInputElement).value;
     selectedIdx = 0;
@@ -151,9 +155,10 @@
       type="search"
       value={query}
       oninput={handleQueryInput}
+      aria-label="Buscar en la biblioteca"
       placeholder="Buscar artista, álbum, pista o acción..."
       autocomplete="off"
-      class="w-full bg-transparent text-[13.5px] text-[var(--on-surface)] placeholder:text-[var(--outline)] focus:outline-none"
+      class="w-full bg-transparent text-[13.5px] text-[var(--on-surface)] placeholder:text-[var(--outline)]"
     />
     <button
       type="button"
@@ -165,30 +170,28 @@
   </div>
 
   <div class="max-h-[380px] overflow-y-auto p-2">
-    <div class="flex items-center justify-between px-2 py-1 text-[10.5px] font-medium tracking-[0.06em] text-[var(--outline)] uppercase limusc-mono-nums">
+    <div class="flex items-center justify-between px-2 py-1 text-[11px] font-medium text-[var(--outline)] limusc-mono-nums">
       <span>Coincidencias</span>
       <span>{items.length} resultados</span>
     </div>
 
     <ul class="flex flex-col gap-0.5">
       {#each items as item, idx (idx)}
-        {@const active = idx === selectedIdx}
         <li>
           <button
             type="button"
             onclick={() => executeItem(item)}
             onmouseenter={() => (selectedIdx = idx)}
-            class="flex w-full items-center justify-between gap-3 rounded-[4px] border-l-2 px-2.5 py-2 text-left transition-colors {active
+            class="flex w-full items-center justify-between gap-3 rounded-[4px] border-l-2 px-2.5 py-2 text-left transition-colors {idx === selectedIdx
               ? 'bg-[var(--surface)] text-[var(--on-surface)]'
               : 'border-transparent text-[var(--on-surface-muted)] hover:bg-[var(--surface-low)]'}"
-            style:border-left-color={active ? 'var(--accent)' : 'transparent'}
+            style:border-left-color={idx === selectedIdx ? 'var(--accent)' : 'transparent'}
           >
             {#if item.kind === 'album'}
-              {@const cover = libraryStore.getCoverUrl(item.album.coverPath, item.album.thumbKey)}
               <div class="flex min-w-0 items-center gap-3">
                 <div class="h-9 w-9 shrink-0 overflow-hidden rounded-[2px] border border-[var(--outline-variant)] bg-[var(--surface-high)]">
-                  {#if cover}
-                    <img src={cover} alt={item.album.title} class="h-full w-full object-cover" />
+                  {#if albumCover(item.album)}
+                    <img src={albumCover(item.album)} alt={item.album.title} width="36" height="36" class="h-full w-full object-cover" />
                   {:else}
                     <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
                       <Icon name="disc" size={14} />
@@ -203,7 +206,7 @@
                 </div>
               </div>
               <div class="flex shrink-0 items-center gap-2">
-                {#if active}
+                {#if idx === selectedIdx}
                   <span class="rounded-[3px] bg-[var(--tertiary)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--tertiary-on)] limusc-mono-nums">
                     d · offline
                   </span>

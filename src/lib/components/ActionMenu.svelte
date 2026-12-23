@@ -241,9 +241,20 @@
     return `left:${left}px;top:${top}px;width:${menuWidth}px;`;
   });
 
+  function focusItem(index: number) {
+    focusedIdx = index;
+    const buttons = menuEl?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]');
+    buttons?.[index]?.focus();
+  }
+
   $effect(() => {
     if (!target) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
     focusedIdx = 0;
+
+    queueMicrotask(() => {
+      focusItem(0);
+    });
 
     const onPointerDown = (e: PointerEvent) => {
       if (menuEl && !menuEl.contains(e.target as Node)) {
@@ -255,14 +266,28 @@
         e.preventDefault();
         e.stopPropagation();
         uiStore.closeActionMenu();
+        if (prevFocused?.isConnected) prevFocused.focus();
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        e.stopPropagation();
+        uiStore.closeActionMenu();
+        if (prevFocused?.isConnected) prevFocused.focus();
       } else if (e.key === 'ArrowDown' || e.key === 'j') {
         e.preventDefault();
         e.stopPropagation();
-        focusedIdx = (focusedIdx + 1) % items.length;
+        focusItem((focusedIdx + 1) % items.length);
       } else if (e.key === 'ArrowUp' || e.key === 'k') {
         e.preventDefault();
         e.stopPropagation();
-        focusedIdx = (focusedIdx - 1 + items.length) % items.length;
+        focusItem((focusedIdx - 1 + items.length) % items.length);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        e.stopPropagation();
+        focusItem(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        e.stopPropagation();
+        focusItem(Math.max(0, items.length - 1));
       } else if (e.key === 'Enter') {
         e.preventDefault();
         e.stopPropagation();
@@ -270,6 +295,7 @@
         if (chosen) {
           chosen.action();
           uiStore.closeActionMenu();
+          if (prevFocused?.isConnected) prevFocused.focus();
         }
       }
     };
@@ -279,6 +305,10 @@
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown, true);
+      const active = document.activeElement;
+      if (prevFocused?.isConnected && (!active || active === document.body || menuEl?.contains(active))) {
+        prevFocused.focus();
+      }
     };
   });
 </script>
@@ -305,7 +335,8 @@
         <button
           type="button"
           role="menuitem"
-          onmouseenter={() => (focusedIdx = idx)}
+          tabindex={idx === focusedIdx ? 0 : -1}
+          onmouseenter={() => focusItem(idx)}
           onclick={() => {
             item.action();
             uiStore.closeActionMenu();

@@ -35,7 +35,8 @@
       | 'arrow-up'
       | 'arrow-down'
       | 'list-plus'
-      | 'list-end';
+      | 'list-end'
+      | 'alert-triangle';
     size?: number;
     class?: string;
   }
@@ -130,5 +131,7 @@
     <path d="M4 6h12" /><path d="M4 12h8" /><path d="M4 18h8" /><path d="M18 11v6" /><path d="M15 14h6" />
   {:else if name === 'list-end'}
     <path d="M4 6h16" /><path d="M4 12h10" /><path d="M4 18h7" /><path d="m16 15 3 3-3 3" /><path d="M19 18h-5" />
+  {:else if name === 'alert-triangle'}
+    <path d="m12 3 9 17H3L12 3z" /><path d="M12 9v5" /><path d="M12 17h.01" />
   {/if}
 </svg>

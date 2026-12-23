@@ -2,10 +2,21 @@
   import { authStore } from '../stores/auth.svelte';
   import { downloadsStore } from '../stores/downloads.svelte';
   import { libraryStore } from '../stores/library.svelte';
+  import { playbackStore } from '../stores/playback.svelte';
   import { uiStore } from '../stores/ui.svelte';
   import type { ViewId } from '../types';
   import { formatBytes } from '../utils/format';
   import Icon from './Icon.svelte';
+
+  let syncText = $derived.by(() => {
+    if (authStore.offlineOnly) return 'Offline Only';
+    const p = authStore.connectionStatus.plexConnected;
+    const j = authStore.connectionStatus.jellyfinConnected;
+    if (p && j) return 'Plex + Jellyfin';
+    if (p) return authStore.connectionStatus.isLocal ? 'Plex (Local)' : 'Plex';
+    if (j) return 'Jellyfin';
+    return 'Disconnected';
+  });
 
   const navItems: { id: ViewId; label: string; icon: 'disc' | 'library' | 'users' | 'list-music' }[] = [
     { id: 'now-playing', label: 'Reproduciendo', icon: 'disc' },
@@ -14,6 +25,17 @@
     { id: 'albums', label: 'Álbumes', icon: 'disc' },
     { id: 'playlists', label: 'Playlists', icon: 'list-music' },
   ];
+
+  function isNavActive(id: ViewId): boolean {
+    return uiStore.view === id || (uiStore.view === 'album-detail' && uiStore.lastListView === id);
+  }
+
+  function handleNavClick(id: ViewId) {
+    if ((id === 'library' || id === 'albums') && libraryStore.activeArtistFilter) {
+      void libraryStore.clearArtistFilter();
+    }
+    uiStore.navigate(id);
+  }
 
   async function handleToggleOffline() {
     await authStore.toggleOfflineOnly();
@@ -25,28 +47,29 @@
   <div class="flex flex-col gap-4">
     <nav aria-label="Navegación lateral" class="flex flex-col gap-0.5">
       {#each navItems as item (item.id)}
-        {@const active = uiStore.view === item.id || (item.id === 'library' && uiStore.view === 'album-detail')}
         <button
           type="button"
-          onclick={() => uiStore.navigate(item.id)}
-          class="flex items-center gap-2.5 rounded-[4px] border px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors {active
+          aria-current={isNavActive(item.id) ? 'page' : undefined}
+          onclick={() => handleNavClick(item.id)}
+          class="flex items-center gap-2.5 rounded-[4px] border px-2.5 py-1.5 text-left text-[12.5px] font-medium transition-colors {isNavActive(item.id)
             ? 'border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface)]'
             : 'border-transparent text-[var(--on-surface-muted)] hover:bg-[var(--surface-low)] hover:text-[var(--on-surface)]'}"
         >
-          <Icon name={item.icon} size={14} class={active ? 'text-[var(--accent)]' : ''} />
+          <Icon name={item.icon} size={14} class={isNavActive(item.id) ? 'text-[var(--accent)]' : ''} />
           <span class="truncate">{item.label}</span>
         </button>
       {/each}
     </nav>
 
     <div class="flex flex-col gap-1 border-t border-[var(--outline-variant)] pt-3">
-      <div class="px-2 pb-1 text-[10.5px] font-medium tracking-[0.06em] text-[var(--on-surface-muted)] uppercase">
+      <div class="px-2 pb-1 text-[11px] font-medium text-[var(--on-surface-muted)]">
         Almacenamiento
       </div>
       <button
         type="button"
+        aria-current={isNavActive('downloads') ? 'page' : undefined}
         onclick={() => uiStore.navigate('downloads')}
-        class="flex items-center justify-between rounded-[4px] border px-2.5 py-1.5 text-[12.5px] font-medium transition-colors {uiStore.view === 'downloads'
+        class="flex items-center justify-between rounded-[4px] border px-2.5 py-1.5 text-[12.5px] font-medium transition-colors {isNavActive('downloads')
           ? 'border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface)]'
           : 'border-transparent text-[var(--on-surface-muted)] hover:bg-[var(--surface-low)] hover:text-[var(--on-surface)]'}"
       >
@@ -93,8 +116,30 @@
       </div>
     </div>
 
+    <div
+      class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-2 text-[11px] limusc-mono-nums"
+      title={authStore.connectionStatus.serverName ?? 'Estado de sincronización'}
+    >
+      <div class="flex items-center gap-1.5 text-[var(--on-surface)]">
+        <span
+          class="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+          style:background-color={authStore.offlineOnly
+            ? 'var(--tertiary)'
+            : authStore.connectionStatus.connected
+              ? 'var(--secondary)'
+              : 'var(--error)'}
+        ></span>
+        <span class="truncate">Sync: {syncText}</span>
+      </div>
+      <div class="mt-1 flex items-center justify-between text-[10.5px] text-[var(--outline)]">
+        <span>Salida</span>
+        <span class="text-[var(--on-surface-muted)]">{playbackStore.snapshot.outputDriver}</span>
+      </div>
+    </div>
+
     <button
       type="button"
+      aria-current={uiStore.view === 'settings' ? 'page' : undefined}
       onclick={() => uiStore.navigate('settings')}
       class="flex items-center gap-2.5 rounded-[4px] border px-2.5 py-1.5 text-[12.5px] font-medium transition-colors {uiStore.view === 'settings'
         ? 'border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface)]'

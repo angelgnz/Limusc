@@ -9,24 +9,63 @@
   let isPlaying = $derived(playbackStore.snapshot.status === 'playing');
   let coverUrl = $derived(track ? libraryStore.getCoverUrl(track.coverPath, track.thumbKey) : null);
 
-  function handleSeekClick(e: MouseEvent) {
+  let isScrubbing = $state(false);
+
+  function seekAtPointer(e: PointerEvent) {
     const target = e.currentTarget as HTMLElement;
     const rect = target.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const pct = ((e.clientX - rect.left) / rect.width) * 100;
     void playbackStore.seekPercent(Math.max(0, Math.min(100, pct)));
   }
 
+  function handleSeekPointerDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    isScrubbing = true;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    seekAtPointer(e);
+  }
+
+  function handleSeekPointerMove(e: PointerEvent) {
+    if (!isScrubbing) return;
+    seekAtPointer(e);
+  }
+
+  function handleSeekPointerUp(e: PointerEvent) {
+    if (!isScrubbing) return;
+    isScrubbing = false;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore if already released
+    }
+  }
+
   function handleSeekKey(e: KeyboardEvent) {
     if (e.key === 'ArrowRight') {
-      void playbackStore.seekPercent(playbackStore.progressPercent + 3);
+      e.preventDefault();
+      void playbackStore.seekPercent(Math.min(100, playbackStore.progressPercent + 3));
     } else if (e.key === 'ArrowLeft') {
-      void playbackStore.seekPercent(playbackStore.progressPercent - 3);
+      e.preventDefault();
+      void playbackStore.seekPercent(Math.max(0, playbackStore.progressPercent - 3));
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      void playbackStore.seekPercent(Math.min(100, playbackStore.progressPercent + 10));
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      void playbackStore.seekPercent(Math.max(0, playbackStore.progressPercent - 10));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      void playbackStore.seekPercent(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      void playbackStore.seekPercent(100);
     }
   }
 </script>
 
 <footer class="relative shrink-0 border-t border-[var(--outline-variant)] bg-[var(--surface-tint)] limusc-morph">
-  <!-- Interactive 2px progress line along top edge -->
+  <!-- Interactive 2px progress line along top edge with 12px pointer hit area -->
   <div
     role="slider"
     tabindex="0"
@@ -34,11 +73,15 @@
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={Math.round(playbackStore.progressPercent)}
-    onclick={handleSeekClick}
+    aria-valuetext={`${formatTimeMs(playbackStore.snapshot.positionMs)} de ${formatTimeMs(playbackStore.snapshot.durationMs)}`}
+    onpointerdown={handleSeekPointerDown}
+    onpointermove={handleSeekPointerMove}
+    onpointerup={handleSeekPointerUp}
+    onpointercancel={handleSeekPointerUp}
     onkeydown={handleSeekKey}
-    class="group absolute inset-x-0 -top-[3px] h-[6px] cursor-pointer"
+    class="group absolute inset-x-0 -top-[5px] h-[12px] cursor-pointer touch-none"
   >
-    <div class="absolute inset-x-0 top-[2px] h-[2px] bg-[var(--surface-highest)]">
+    <div class="absolute inset-x-0 top-[4px] h-[2px] bg-[var(--surface-highest)]">
       <div
         class="h-full transition-[width] duration-150"
         style:width="{playbackStore.progressPercent}%"
@@ -57,7 +100,7 @@
         aria-label="Abrir vista Now Playing"
       >
         {#if coverUrl}
-          <img src={coverUrl} alt={track?.albumTitle ?? 'Carátula'} class="h-full w-full object-cover" />
+          <img src={coverUrl} alt={track?.albumTitle ?? 'Carátula'} width="40" height="40" class="h-full w-full object-cover" />
         {:else}
           <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
             <Icon name="disc" size={18} />
@@ -150,8 +193,8 @@
         <button
           type="button"
           onclick={() => playbackStore.setVolume(playbackStore.snapshot.volume > 0 ? 0 : 85)}
-          aria-label="Silenciar volumen"
-          class="text-[var(--on-surface-muted)] hover:text-[var(--on-surface)]"
+          aria-label={playbackStore.snapshot.volume === 0 ? 'Activar sonido' : 'Silenciar volumen'}
+          class="flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--on-surface-muted)] hover:bg-[var(--surface)] hover:text-[var(--on-surface)]"
         >
           <Icon name={playbackStore.snapshot.volume === 0 ? 'volume-x' : 'volume'} size={14} />
         </button>

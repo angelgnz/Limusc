@@ -83,9 +83,10 @@
     </p>
 
     <!-- Provider Tabs -->
-    <div class="mt-4 grid grid-cols-2 gap-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5">
+    <div class="mt-4 grid grid-cols-2 gap-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5" role="group" aria-label="Proveedor">
       <button
         type="button"
+        aria-pressed={tab === 'plex'}
         onclick={() => {
           tab = 'plex';
           authStore.error = null;
@@ -98,6 +99,7 @@
       </button>
       <button
         type="button"
+        aria-pressed={tab === 'jellyfin'}
         onclick={() => {
           tab = 'jellyfin';
           authStore.error = null;
@@ -111,7 +113,7 @@
     </div>
 
     {#if authStore.error}
-      <div class="mt-4 rounded-[4px] border border-[var(--error)] bg-[var(--error-container)] px-3 py-2 text-[12px] text-[var(--on-surface)]">
+      <div role="alert" class="mt-4 rounded-[4px] border border-[var(--error)] bg-[var(--error-container)] px-3 py-2 text-[12px] text-[var(--on-surface)]">
         {authStore.error}
       </div>
     {/if}
@@ -120,8 +122,8 @@
       {#if !authStore.isAuthenticated}
         <div class="mt-4 flex flex-col gap-3">
           {#if authStore.pinAuth}
-            <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] p-4 text-center">
-              <div class="text-[11px] tracking-[0.06em] text-[var(--on-surface-muted)] uppercase">
+            <div aria-live="polite" class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] p-4 text-center">
+              <div class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
                 Autoriza en plex.tv
               </div>
               <div class="mt-1.5 font-[var(--font-mono)] text-[26px] font-medium tracking-[0.18em] text-[var(--on-surface)]">
@@ -217,21 +219,27 @@
     {:else}
       <!-- Jellyfin Auth -->
       <div class="mt-4 flex flex-col gap-3">
-        <div class="flex gap-2">
-          <input
-            type="url"
-            bind:value={jfUrl}
-            placeholder="http://servidor:8096"
-            class="min-w-0 flex-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-2.5 py-1.5 text-[12.5px] text-[var(--on-surface)] limusc-mono-nums"
-          />
-          <button
-            type="button"
-            onclick={handleJfProbe}
-            disabled={authStore.loading}
-            class="shrink-0 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1.5 text-[12px] text-[var(--on-surface)] hover:border-[var(--outline)]"
-          >
-            Verificar
-          </button>
+        <div class="flex flex-col gap-1">
+          <label for="jf-auth-url" class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
+            URL del servidor
+          </label>
+          <div class="flex gap-2">
+            <input
+              id="jf-auth-url"
+              type="url"
+              bind:value={jfUrl}
+              placeholder="http://servidor:8096"
+              class="min-w-0 flex-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-2.5 py-1.5 text-[12.5px] text-[var(--on-surface)] limusc-mono-nums"
+            />
+            <button
+              type="button"
+              onclick={handleJfProbe}
+              disabled={authStore.loading}
+              class="shrink-0 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1.5 text-[12px] text-[var(--on-surface)] hover:border-[var(--outline)]"
+            >
+              Verificar
+            </button>
+          </div>
         </div>
 
         {#if authStore.jellyfinInfo}
@@ -243,9 +251,10 @@
           </div>
         {/if}
 
-        <div class="flex gap-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5 text-[11.5px]">
+        <div class="flex gap-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5 text-[11.5px]" role="group" aria-label="Método de inicio de sesión">
           <button
             type="button"
+            aria-pressed={jfMethod === 'password'}
             onclick={() => {
               jfMethod = 'password';
               authStore.stopJellyfinPolling();
@@ -259,6 +268,7 @@
           </button>
           <button
             type="button"
+            aria-pressed={jfMethod === 'quickconnect'}
             onclick={() => (jfMethod = 'quickconnect')}
             class="flex-1 rounded-[3px] px-2 py-1 font-medium {jfMethod === 'quickconnect'
               ? 'bg-[var(--surface-high)] text-[var(--on-surface)]'
@@ -270,21 +280,33 @@
 
         {#if jfMethod === 'password'}
           <form onsubmit={handleJfPasswordLogin} class="flex flex-col gap-2.5">
-            <input
-              type="text"
-              bind:value={jfUser}
-              required
-              placeholder="Usuario"
-              autocomplete="username"
-              class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-2.5 py-1.5 text-[12.5px] text-[var(--on-surface)]"
-            />
-            <input
-              type="password"
-              bind:value={jfPass}
-              placeholder="Contraseña"
-              autocomplete="current-password"
-              class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-2.5 py-1.5 text-[12.5px] text-[var(--on-surface)]"
-            />
+            <div class="flex flex-col gap-1">
+              <label for="jf-auth-user" class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
+                Usuario
+              </label>
+              <input
+                id="jf-auth-user"
+                type="text"
+                bind:value={jfUser}
+                required
+                placeholder="Usuario"
+                autocomplete="username"
+                class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-2.5 py-1.5 text-[12.5px] text-[var(--on-surface)]"
+              />
+            </div>
+            <div class="flex flex-col gap-1">
+              <label for="jf-auth-pass" class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
+                Contraseña
+              </label>
+              <input
+                id="jf-auth-pass"
+                type="password"
+                bind:value={jfPass}
+                placeholder="Contraseña"
+                autocomplete="current-password"
+                class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-2.5 py-1.5 text-[12.5px] text-[var(--on-surface)]"
+              />
+            </div>
             <button
               type="submit"
               disabled={authStore.loading}
@@ -297,8 +319,8 @@
             </button>
           </form>
         {:else if authStore.jellyfinQuickConnect}
-          <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] p-4 text-center">
-            <div class="text-[11px] tracking-[0.06em] text-[var(--on-surface-muted)] uppercase">
+          <div aria-live="polite" class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] p-4 text-center">
+            <div class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
               Ingresa este código en Jellyfin
             </div>
             <div class="mt-1.5 font-[var(--font-mono)] text-[26px] font-medium tracking-[0.18em] text-[var(--on-surface)]">

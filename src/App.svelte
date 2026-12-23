@@ -8,6 +8,7 @@
   import DragGhost from './lib/components/DragGhost.svelte';
   import Icon from './lib/components/Icon.svelte';
   import LibraryGrid from './lib/components/LibraryGrid.svelte';
+  import LibraryOverview from './lib/components/LibraryOverview.svelte';
   import MiniPlayer from './lib/components/MiniPlayer.svelte';
   import PlayerBar from './lib/components/PlayerBar.svelte';
   import QueuePanel from './lib/components/QueuePanel.svelte';
@@ -24,6 +25,10 @@
   import { formatBytes, formatSpecsDetail, formatTimeMs } from './lib/utils/format';
 
   let showAuth = $derived(!authStore.offlineOnly && !authStore.hasAnyServer);
+  let currentTrack = $derived(playbackStore.currentTrack);
+  let currentCover = $derived(
+    currentTrack ? libraryStore.getCoverUrl(currentTrack.coverPath, currentTrack.thumbKey) : null,
+  );
 
   // Chameleon color extraction whenever the active track's cover changes
   $effect(() => {
@@ -91,7 +96,15 @@
           ? libraryStore.selectedAlbumTracks.length
           : uiStore.view === 'downloads'
             ? downloadsStore.albums.length
-            : libraryStore.albums.length;
+            : uiStore.view === 'artists'
+              ? libraryStore.artists.length
+              : uiStore.view === 'playlists'
+                ? libraryStore.playlists.length
+                : uiStore.view === 'playlist-detail'
+                  ? libraryStore.selectedPlaylistTracks.length
+                  : uiStore.view === 'library'
+                    ? Math.min(10, libraryStore.albums.length)
+                    : libraryStore.albums.length;
       if (maxLen > 0) {
         uiStore.cursorIndex = Math.min(maxLen - 1, uiStore.cursorIndex + 1);
       }
@@ -105,12 +118,40 @@
     }
 
     if (e.key === 'Enter') {
-      if (uiStore.view === 'library' || uiStore.view === 'albums') {
+      if (uiStore.view === 'library') {
+        const album = libraryStore.albums.slice(0, 10)[uiStore.cursorIndex];
+        if (album) {
+          e.preventDefault();
+          void libraryStore.openAlbum(album);
+          uiStore.navigate('album-detail');
+        }
+      } else if (uiStore.view === 'albums') {
         const album = libraryStore.albums[uiStore.cursorIndex];
         if (album) {
           e.preventDefault();
           void libraryStore.openAlbum(album);
           uiStore.navigate('album-detail');
+        }
+      } else if (uiStore.view === 'downloads') {
+        const album = downloadsStore.albums[uiStore.cursorIndex];
+        if (album) {
+          e.preventDefault();
+          void libraryStore.openAlbum(album);
+          uiStore.navigate('album-detail');
+        }
+      } else if (uiStore.view === 'artists') {
+        const artist = libraryStore.artists[uiStore.cursorIndex];
+        if (artist) {
+          e.preventDefault();
+          void libraryStore.loadAlbums({ ratingKey: artist.ratingKey, title: artist.title });
+          uiStore.navigate('albums');
+        }
+      } else if (uiStore.view === 'playlists') {
+        const pl = libraryStore.playlists[uiStore.cursorIndex];
+        if (pl) {
+          e.preventDefault();
+          void libraryStore.openPlaylist(pl);
+          uiStore.navigate('playlist-detail');
         }
       } else if (uiStore.view === 'album-detail') {
         const track = libraryStore.selectedAlbumTracks[uiStore.cursorIndex];
@@ -118,13 +159,20 @@
           e.preventDefault();
           void playbackStore.playTrack(track, libraryStore.selectedAlbumTracks, uiStore.cursorIndex);
         }
+      } else if (uiStore.view === 'playlist-detail') {
+        const track = libraryStore.selectedPlaylistTracks[uiStore.cursorIndex];
+        if (track) {
+          e.preventDefault();
+          void playbackStore.playTrack(track, libraryStore.selectedPlaylistTracks, uiStore.cursorIndex);
+        }
       }
       return;
     }
 
     if (e.key === 'd') {
       if (uiStore.view === 'library' || uiStore.view === 'albums') {
-        const album = libraryStore.albums[uiStore.cursorIndex];
+        const list = uiStore.view === 'library' ? libraryStore.albums.slice(0, 10) : libraryStore.albums;
+        const album = list[uiStore.cursorIndex];
         if (album) {
           e.preventDefault();
           if (album.isDownloaded) {
@@ -152,11 +200,15 @@
     }
 
     if (e.key === 'Escape' && uiStore.view === 'album-detail') {
-      uiStore.navigate('library');
+      uiStore.navigate(uiStore.lastListView);
+    } else if (e.key === 'Escape' && uiStore.view === 'playlist-detail') {
+      uiStore.navigate('playlists');
     }
   }
 
   function handleGlobalContextMenu(e: MouseEvent) {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [contenteditable="true"], a')) return;
     if (!e.defaultPrevented) {
       uiStore.closeActionMenu();
     }
@@ -165,6 +217,7 @@
 
   onMount(() => {
     themeStore.applyToRoot();
+    uiStore.queueOpen = window.innerWidth >= 1024;
     handleWindowResize();
     window.addEventListener('resize', handleWindowResize);
     window.addEventListener('keydown', handleGlobalKeydown);
@@ -215,8 +268,10 @@
       <Sidebar />
 
       <main class="min-w-0 flex-1 overflow-hidden">
-        {#if uiStore.view === 'library' || uiStore.view === 'albums'}
-          <LibraryGrid albums={libraryStore.albums} />
+        {#if uiStore.view === 'library'}
+          <LibraryOverview onRetry={() => void refreshInitialData()} />
+        {:else if uiStore.view === 'albums'}
+          <LibraryGrid albums={libraryStore.albums} heading="Álbumes" retry={() => void refreshInitialData()} />
         {:else if uiStore.view === 'downloads'}
           <LibraryGrid
             albums={downloadsStore.albums}
@@ -233,30 +288,59 @@
               </h1>
             </div>
             <div class="flex-1 overflow-y-auto p-5">
-              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {#each libraryStore.artists as artist (artist.ratingKey)}
+              {#if libraryStore.artistsLoading && libraryStore.artists.length === 0}
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Cargando artistas">
+                  {#each Array(9) as _, i (i)}
+                    <div class="h-10 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)]"></div>
+                  {/each}
+                </div>
+              {:else if libraryStore.artistsError && libraryStore.artists.length === 0}
+                <div role="alert" class="flex flex-col items-center justify-center rounded-[4px] border border-[var(--error)] bg-[var(--error-container)]/40 px-6 py-14 text-center">
+                  <Icon name="alert-triangle" size={26} class="text-[var(--error)]" />
+                  <p class="mt-2.5 text-[13.5px] font-medium text-[var(--on-surface)]">No se pudieron cargar los artistas</p>
+                  <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">{libraryStore.artistsError}</p>
                   <button
                     type="button"
-                    onclick={() => {
-                      void libraryStore.loadAlbums(artist.ratingKey);
-                      uiStore.navigate('library');
-                    }}
-                    class="flex items-center justify-between rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-3 py-2.5 text-left hover:border-[var(--accent)]"
+                    onclick={() => void libraryStore.loadArtists()}
+                    class="mt-3.5 rounded-[4px] border border-[var(--error)] px-3 py-1.5 text-[12px] font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
                   >
-                    <span class="truncate text-[13px] font-medium text-[var(--on-surface)]">
-                      {artist.title}
-                    </span>
-                    <span class="flex items-center gap-1.5 text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
-                      {#if authStore.hasBothProviders}
-                        <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase">
-                          {artist.provider === 'jellyfin' ? 'JF' : 'PX'}
-                        </span>
-                      {/if}
-                      {artist.albumCount ?? '—'}
-                    </span>
+                    Reintentar
                   </button>
-                {/each}
-              </div>
+                </div>
+              {:else if libraryStore.artists.length === 0}
+                <p class="text-[13px] text-[var(--on-surface-muted)]">
+                  No hay artistas disponibles en el estado actual.
+                </p>
+              {:else}
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {#each libraryStore.artists as artist, idx (artist.ratingKey)}
+                    <button
+                      type="button"
+                      onmouseenter={() => (uiStore.cursorIndex = idx)}
+                      onclick={() => {
+                        uiStore.cursorIndex = idx;
+                        void libraryStore.loadAlbums({ ratingKey: artist.ratingKey, title: artist.title });
+                        uiStore.navigate('albums');
+                      }}
+                      class="flex items-center justify-between rounded-[4px] border px-3 py-2.5 text-left transition-colors {uiStore.cursorIndex === idx
+                        ? 'border-[var(--accent)] bg-[var(--surface)]'
+                        : 'border-[var(--outline-variant)] bg-[var(--surface-low)] hover:border-[var(--accent)]'}"
+                    >
+                      <span class="truncate text-[13px] font-medium text-[var(--on-surface)]">
+                        {artist.title}
+                      </span>
+                      <span class="flex items-center gap-1.5 text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
+                        {#if authStore.hasBothProviders}
+                          <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase">
+                            {artist.provider === 'jellyfin' ? 'JF' : 'PX'}
+                          </span>
+                        {/if}
+                        {artist.albumCount ?? '—'}
+                      </span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
             </div>
           </section>
         {:else if uiStore.view === 'playlists'}
@@ -267,26 +351,50 @@
               </h1>
             </div>
             <div class="flex-1 overflow-y-auto p-5">
-              {#if libraryStore.playlists.length === 0}
+              {#if libraryStore.playlistsLoading && libraryStore.playlists.length === 0}
+                <div class="flex flex-col gap-1.5" aria-busy="true" aria-label="Cargando playlists">
+                  {#each Array(6) as _, i (i)}
+                    <div class="h-11 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)]"></div>
+                  {/each}
+                </div>
+              {:else if libraryStore.playlistsError && libraryStore.playlists.length === 0}
+                <div role="alert" class="flex flex-col items-center justify-center rounded-[4px] border border-[var(--error)] bg-[var(--error-container)]/40 px-6 py-14 text-center">
+                  <Icon name="alert-triangle" size={26} class="text-[var(--error)]" />
+                  <p class="mt-2.5 text-[13.5px] font-medium text-[var(--on-surface)]">No se pudieron cargar las playlists</p>
+                  <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">{libraryStore.playlistsError}</p>
+                  <button
+                    type="button"
+                    onclick={() => void libraryStore.loadPlaylists()}
+                    class="mt-3.5 rounded-[4px] border border-[var(--error)] px-3 py-1.5 text-[12px] font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              {:else if libraryStore.playlists.length === 0}
                 <p class="text-[13px] text-[var(--on-surface-muted)]">
                   No hay playlists disponibles en el estado actual.
                 </p>
               {:else}
                 <div class="flex flex-col gap-1.5">
-                  {#each libraryStore.playlists as pl (pl.ratingKey)}
+                  {#each libraryStore.playlists as pl, idx (pl.ratingKey)}
                     <button
                       type="button"
                       onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'playlist', playlist: pl })}
+                      onmouseenter={() => (uiStore.cursorIndex = idx)}
                       onclick={() => {
                         if (dragStore.consumeRecentDrag()) return;
+                        uiStore.cursorIndex = idx;
                         void libraryStore.openPlaylist(pl);
                         uiStore.navigate('playlist-detail');
                       }}
                       oncontextmenu={(e) => {
                         e.preventDefault();
+                        uiStore.cursorIndex = idx;
                         uiStore.openActionMenu({ kind: 'playlist', playlist: pl, x: e.clientX, y: e.clientY });
                       }}
-                      class="limusc-draggable flex items-center justify-between rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-3.5 py-2.5 text-left hover:border-[var(--accent)]"
+                      class="limusc-draggable flex items-center justify-between rounded-[4px] border px-3.5 py-2.5 text-left transition-colors {uiStore.cursorIndex === idx
+                        ? 'border-[var(--accent)] bg-[var(--surface)]'
+                        : 'border-[var(--outline-variant)] bg-[var(--surface-low)] hover:border-[var(--accent)]'}"
                     >
                       <span class="font-medium text-[var(--on-surface)]">{pl.title}</span>
                       <span class="flex items-center gap-1.5 text-[11.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
@@ -309,8 +417,10 @@
               <div class="flex items-center gap-3">
                 <button
                   type="button"
+                  aria-label="Volver a Playlists"
+                  title="Volver a Playlists"
                   onclick={() => uiStore.navigate('playlists')}
-                  class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-1.5 text-[var(--on-surface-muted)]"
+                  class="flex h-7 w-7 items-center justify-center rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-muted)] hover:border-[var(--outline)] hover:text-[var(--on-surface)]"
                 >
                   <Icon name="arrow-left" size={14} />
                 </button>
@@ -332,51 +442,79 @@
               </button>
             </div>
             <div class="flex-1 overflow-y-auto p-4">
-              {#each libraryStore.selectedPlaylistTracks as track, idx (track.ratingKey + '-' + idx)}
-                <button
-                  type="button"
-                  onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'track', track })}
-                  onclick={() => {
-                    if (dragStore.consumeRecentDrag()) return;
-                    void playbackStore.playTrack(track, libraryStore.selectedPlaylistTracks, idx);
-                  }}
-                  oncontextmenu={(e) => {
-                    e.preventDefault();
-                    uiStore.openActionMenu({
-                      kind: 'track',
-                      track,
-                      queue: libraryStore.selectedPlaylistTracks,
-                      startIndex: idx,
-                      x: e.clientX,
-                      y: e.clientY,
-                    });
-                  }}
-                  class="limusc-draggable flex w-full items-center justify-between border-b border-[var(--outline-variant)]/50 px-2 py-2 text-left hover:bg-[var(--surface-low)]"
-                >
-                  <div class="min-w-0">
-                    <div class="truncate text-[13px] font-medium text-[var(--on-surface)]">{track.title}</div>
-                    <div class="truncate text-[11px] text-[var(--on-surface-muted)]">
-                      {track.artistName} · {track.albumTitle}
+              {#if libraryStore.playlistTracksLoading && libraryStore.selectedPlaylistTracks.length === 0}
+                <div class="flex flex-col gap-1.5" aria-busy="true" aria-label="Cargando pistas de la playlist">
+                  {#each Array(6) as _, i (i)}
+                    <div class="h-11 rounded-[3px] border border-[var(--outline-variant)]/50 bg-[var(--surface-low)]"></div>
+                  {/each}
+                </div>
+              {:else if libraryStore.playlistTracksError && libraryStore.selectedPlaylistTracks.length === 0}
+                <div role="alert" class="flex flex-col items-center justify-center rounded-[4px] border border-[var(--error)] bg-[var(--error-container)]/40 px-6 py-12 text-center">
+                  <Icon name="alert-triangle" size={24} class="text-[var(--error)]" />
+                  <p class="mt-2.5 text-[13px] font-medium text-[var(--on-surface)]">No se pudieron cargar las pistas</p>
+                  <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">{libraryStore.playlistTracksError}</p>
+                  <button
+                    type="button"
+                    onclick={() => libraryStore.selectedPlaylist && void libraryStore.openPlaylist(libraryStore.selectedPlaylist)}
+                    class="mt-3 rounded-[4px] border border-[var(--error)] px-3 py-1.5 text-[12px] font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              {:else if libraryStore.selectedPlaylistTracks.length === 0}
+                <p class="px-2 py-8 text-center text-[13px] text-[var(--on-surface-muted)]">
+                  Esta playlist no tiene pistas disponibles.
+                </p>
+              {:else}
+                {#each libraryStore.selectedPlaylistTracks as track, idx (track.ratingKey + '-' + idx)}
+                  <button
+                    type="button"
+                    onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'track', track })}
+                    onmouseenter={() => (uiStore.cursorIndex = idx)}
+                    onclick={() => {
+                      if (dragStore.consumeRecentDrag()) return;
+                      uiStore.cursorIndex = idx;
+                      void playbackStore.playTrack(track, libraryStore.selectedPlaylistTracks, idx);
+                    }}
+                    oncontextmenu={(e) => {
+                      e.preventDefault();
+                      uiStore.cursorIndex = idx;
+                      uiStore.openActionMenu({
+                        kind: 'track',
+                        track,
+                        queue: libraryStore.selectedPlaylistTracks,
+                        startIndex: idx,
+                        x: e.clientX,
+                        y: e.clientY,
+                      });
+                    }}
+                    class="limusc-draggable flex w-full items-center justify-between border-b border-[var(--outline-variant)]/50 px-2 py-2 text-left transition-colors {uiStore.cursorIndex === idx
+                      ? 'bg-[var(--surface)]'
+                      : 'hover:bg-[var(--surface-low)]'}"
+                  >
+                    <div class="min-w-0">
+                      <div class="truncate text-[13px] font-medium text-[var(--on-surface)]">{track.title}</div>
+                      <div class="truncate text-[11px] text-[var(--on-surface-muted)]">
+                        {track.artistName} · {track.albumTitle}
+                      </div>
                     </div>
-                  </div>
-                  <span class="shrink-0 text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
-                    {formatTimeMs(track.durationMs)}
-                  </span>
-                </button>
-              {/each}
+                    <span class="shrink-0 text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
+                      {formatTimeMs(track.durationMs)}
+                    </span>
+                  </button>
+                {/each}
+              {/if}
             </div>
           </section>
         {:else if uiStore.view === 'now-playing'}
-          {@const current = playbackStore.currentTrack}
-          {@const cover = current ? libraryStore.getCoverUrl(current.coverPath, current.thumbKey) : null}
           <section
             class="flex h-full flex-col items-center justify-center p-8 text-center limusc-morph"
             style:background="var(--bg-tint)"
           >
-            {#if current}
+            {#if currentTrack}
               <div class="h-64 w-64 overflow-hidden rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-high)]">
-                {#if cover}
-                  <img src={cover} alt={current.albumTitle} class="h-full w-full object-cover" />
+                {#if currentCover}
+                  <img src={currentCover} alt={currentTrack.albumTitle} width="256" height="256" class="h-full w-full object-cover" />
                 {:else}
                   <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
                     <Icon name="disc" size={56} />
@@ -384,13 +522,13 @@
                 {/if}
               </div>
               <h1 class="mt-5 font-[var(--font-display)] text-[26px] font-bold text-[var(--on-surface)]">
-                {current.title}
+                {currentTrack.title}
               </h1>
               <div class="mt-1 text-[14px] text-[var(--on-surface-muted)]">
-                {current.artistName} · {current.albumTitle}
+                {currentTrack.artistName} · {currentTrack.albumTitle}
               </div>
               <div class="mt-3 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1 text-[11.5px] limusc-mono-nums" style:color="var(--accent)">
-                {formatSpecsDetail(current.specs)} · {playbackStore.snapshot.currentSource === 'local' ? 'Archivo Local' : 'Direct Play'} · Gapless
+                {formatSpecsDetail(currentTrack.specs)} · {playbackStore.snapshot.currentSource === 'local' ? 'Archivo Local' : 'Direct Play'} · Gapless
               </div>
             {:else}
               <Icon name="disc" size={44} class="text-[var(--outline)]" />

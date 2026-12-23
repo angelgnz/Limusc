@@ -9,12 +9,22 @@
   let startOffset = $derived((playbackStore.snapshot.currentIndex ?? -1) + 1);
   let totalQueueLen = $derived(playbackStore.snapshot.queue.length);
   let dropIdx = $derived(dragStore.active && dragStore.overQueue ? dragStore.dropAbsIndex : null);
+
+  function isDraggedItem(absIndex: number): boolean {
+    return (
+      dragStore.active &&
+      dragStore.payload?.kind === 'queue-item' &&
+      dragStore.payload.absIndex === absIndex
+    );
+  }
 </script>
 
 {#if uiStore.queueOpen}
   <aside
+    id="queue-panel"
+    aria-label="Cola de reproducción"
     data-queue-dropzone
-    class="hidden w-[276px] shrink-0 flex-col border-l bg-[var(--surface-dim)] transition-colors lg:flex {dragStore.active && dragStore.overQueue
+    class="fixed inset-y-11 right-0 z-40 flex w-[276px] shrink-0 flex-col border-l bg-[var(--surface-dim)] transition-colors lg:static lg:inset-auto lg:z-auto {dragStore.active && dragStore.overQueue
       ? 'border-[var(--accent)]'
       : 'border-[var(--outline-variant)]'}"
   >
@@ -50,6 +60,15 @@
           Mini
           <span class="text-[9.5px] opacity-80">^M</span>
         </button>
+        <button
+          type="button"
+          onclick={() => (uiStore.queueOpen = false)}
+          aria-label="Cerrar cola"
+          title="Cerrar cola"
+          class="flex h-6 w-6 items-center justify-center rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-muted)] hover:border-[var(--outline)] hover:text-[var(--on-surface)] lg:hidden"
+        >
+          <Icon name="close" size={12} />
+        </button>
       </div>
     </div>
 
@@ -62,23 +81,17 @@
         >
           {dragStore.active ? 'Suelta aquí para agregar a la cola' : 'La cola está vacía.'}
           <div class="mt-1 text-[11px] text-[var(--outline)]">
-            Arrastra un álbum, pista o playlist aquí o haz clic para ver opciones.
+            Arrastra un álbum, pista o playlist aquí o haz clic derecho para ver opciones.
           </div>
         </div>
       {:else}
         <ul class="flex flex-col gap-0.5">
           {#each upNext as item, i (item.track.ratingKey + '-' + (startOffset + i))}
-            {@const absIndex = startOffset + i}
-            {@const isDragged =
-              dragStore.active &&
-              dragStore.payload?.kind === 'queue-item' &&
-              dragStore.payload.absIndex === absIndex}
-            {@const showMarkerBefore = dropIdx === absIndex}
             <li
-              data-queue-abs-index={absIndex}
-              class="relative {isDragged ? 'opacity-40' : ''}"
+              data-queue-abs-index={startOffset + i}
+              class="relative {isDraggedItem(startOffset + i) ? 'opacity-40' : ''}"
             >
-              {#if showMarkerBefore}
+              {#if dropIdx === startOffset + i}
                 <div
                   class="pointer-events-none absolute -top-[1px] right-1 left-1 z-10 h-[2px]"
                   style:background-color="var(--accent)"
@@ -94,18 +107,18 @@
                     e.stopPropagation();
                     dragStore.beginPotentialDrag(
                       e,
-                      { kind: 'queue-item', absIndex, track: item.track },
+                      { kind: 'queue-item', absIndex: startOffset + i, track: item.track },
                       true,
                     );
                   }}
-                  class="limusc-drag-handle flex h-6 w-5 shrink-0 items-center justify-center rounded-[3px] text-[var(--outline)] hover:bg-[var(--surface-high)] hover:text-[var(--on-surface)]"
+                  class="limusc-drag-handle flex h-7 w-6 shrink-0 items-center justify-center rounded-[3px] text-[var(--outline)] hover:bg-[var(--surface-high)] hover:text-[var(--on-surface)]"
                 >
                   <Icon name="grip" size={12} />
                 </button>
 
                 <button
                   type="button"
-                  onclick={() => playbackStore.jumpTo(absIndex)}
+                  onclick={() => playbackStore.jumpTo(startOffset + i)}
                   class="min-w-0 flex-1 text-left"
                 >
                   <div class="flex items-center gap-1.5">
@@ -118,6 +131,7 @@
                         style:background-color="var(--secondary)"
                         title="Pre-cargada en RAM (libmpv)"
                       ></span>
+                      <span class="sr-only">Pre-cargada en RAM</span>
                     {/if}
                   </div>
                   <div class="flex items-center gap-1.5 truncate text-[10.5px] text-[var(--on-surface-muted)]">
@@ -130,36 +144,36 @@
                 </button>
 
                 <div class="flex shrink-0 items-center gap-0.5">
-                  <span class="pr-0.5 text-[10.5px] text-[var(--on-surface-muted)] limusc-mono-nums group-hover:hidden">
+                  <span class="pr-0.5 text-[10.5px] text-[var(--on-surface-muted)] limusc-mono-nums group-hover:hidden group-focus-within:hidden">
                     {formatTimeMs(item.track.durationMs)}
                   </span>
                   <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex">
                     <button
                       type="button"
                       disabled={i === 0}
-                      onclick={() => playbackStore.reorderQueueItem(absIndex, absIndex - 1)}
+                      onclick={() => playbackStore.reorderQueueItem(startOffset + i, startOffset + i - 1)}
                       aria-label={`Subir ${item.track.title}`}
                       title="Mover arriba"
-                      class="flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--on-surface-muted)] hover:bg-[var(--surface-high)] hover:text-[var(--on-surface)] disabled:opacity-30"
+                      class="flex h-6 w-6 items-center justify-center rounded-[3px] text-[var(--on-surface-muted)] hover:bg-[var(--surface-high)] hover:text-[var(--on-surface)] disabled:opacity-30"
                     >
                       <Icon name="arrow-up" size={11} />
                     </button>
                     <button
                       type="button"
                       disabled={i === upNext.length - 1}
-                      onclick={() => playbackStore.reorderQueueItem(absIndex, absIndex + 2)}
+                      onclick={() => playbackStore.reorderQueueItem(startOffset + i, startOffset + i + 2)}
                       aria-label={`Bajar ${item.track.title}`}
                       title="Mover abajo"
-                      class="flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--on-surface-muted)] hover:bg-[var(--surface-high)] hover:text-[var(--on-surface)] disabled:opacity-30"
+                      class="flex h-6 w-6 items-center justify-center rounded-[3px] text-[var(--on-surface-muted)] hover:bg-[var(--surface-high)] hover:text-[var(--on-surface)] disabled:opacity-30"
                     >
                       <Icon name="arrow-down" size={11} />
                     </button>
                     <button
                       type="button"
-                      onclick={() => playbackStore.removeQueueItem(absIndex)}
+                      onclick={() => playbackStore.removeQueueItem(startOffset + i)}
                       aria-label={`Quitar ${item.track.title} de la cola`}
                       title="Quitar de la cola"
-                      class="flex h-5 w-5 items-center justify-center rounded-[3px] text-[var(--on-surface-muted)] hover:bg-[var(--error-container)] hover:text-[var(--error)]"
+                      class="flex h-6 w-6 items-center justify-center rounded-[3px] text-[var(--on-surface-muted)] hover:bg-[var(--error-container)] hover:text-[var(--error)]"
                     >
                       <Icon name="close" size={11} />
                     </button>

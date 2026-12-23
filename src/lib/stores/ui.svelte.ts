@@ -8,6 +8,7 @@ export type ActionMenuTarget =
 
 class UiStore {
   view = $state<ViewId>('library');
+  lastListView = $state<'library' | 'albums' | 'downloads'>('library');
   cursorIndex = $state(0);
   queueOpen = $state(true);
   commandPaletteOpen = $state(false);
@@ -24,6 +25,9 @@ class UiStore {
   }
 
   navigate(next: ViewId) {
+    if (next === 'library' || next === 'albums' || next === 'downloads') {
+      this.lastListView = next;
+    }
     this.view = next;
     this.cursorIndex = 0;
     this.actionMenu = null;

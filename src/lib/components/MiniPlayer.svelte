@@ -9,11 +9,58 @@
   let isPlaying = $derived(playbackStore.snapshot.status === 'playing');
   let coverUrl = $derived(track ? libraryStore.getCoverUrl(track.coverPath, track.thumbKey) : null);
 
-  function handleSeekClick(e: MouseEvent) {
+  let isScrubbing = $state(false);
+
+  function seekAtPointer(e: PointerEvent) {
     const target = e.currentTarget as HTMLElement;
     const rect = target.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const pct = ((e.clientX - rect.left) / rect.width) * 100;
     void playbackStore.seekPercent(Math.max(0, Math.min(100, pct)));
+  }
+
+  function handleSeekPointerDown(e: PointerEvent) {
+    if (e.button !== 0) return;
+    isScrubbing = true;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    seekAtPointer(e);
+  }
+
+  function handleSeekPointerMove(e: PointerEvent) {
+    if (!isScrubbing) return;
+    seekAtPointer(e);
+  }
+
+  function handleSeekPointerUp(e: PointerEvent) {
+    if (!isScrubbing) return;
+    isScrubbing = false;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore if already released
+    }
+  }
+
+  function handleSeekKey(e: KeyboardEvent) {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      void playbackStore.seekPercent(Math.min(100, playbackStore.progressPercent + 3));
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      void playbackStore.seekPercent(Math.max(0, playbackStore.progressPercent - 3));
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      void playbackStore.seekPercent(Math.min(100, playbackStore.progressPercent + 10));
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      void playbackStore.seekPercent(Math.max(0, playbackStore.progressPercent - 10));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      void playbackStore.seekPercent(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      void playbackStore.seekPercent(100);
+    }
   }
 </script>
 
@@ -29,6 +76,7 @@
     <div class="flex items-center gap-1">
       <button
         type="button"
+        aria-pressed={uiStore.alwaysOnTop}
         onclick={() => uiStore.toggleAlwaysOnTop()}
         aria-label="Fijar siempre visible"
         title="Siempre visible"
@@ -53,7 +101,7 @@
   <div class="flex min-w-0 items-center gap-3 py-2">
     <div class="h-16 w-16 shrink-0 overflow-hidden rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface-high)]">
       {#if coverUrl}
-        <img src={coverUrl} alt={track?.albumTitle ?? 'Carátula'} class="h-full w-full object-cover" />
+        <img src={coverUrl} alt={track?.albumTitle ?? 'Carátula'} width="64" height="64" class="h-full w-full object-cover" />
       {:else}
         <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
           <Icon name="disc" size={24} />
@@ -110,15 +158,21 @@
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(playbackStore.progressPercent)}
-      onclick={handleSeekClick}
-      onkeydown={() => {}}
-      class="h-1.5 w-full cursor-pointer overflow-hidden rounded-[1px] bg-[var(--surface-highest)]"
+      aria-valuetext={`${formatTimeMs(playbackStore.snapshot.positionMs)} de ${formatTimeMs(playbackStore.snapshot.durationMs)}`}
+      onpointerdown={handleSeekPointerDown}
+      onpointermove={handleSeekPointerMove}
+      onpointerup={handleSeekPointerUp}
+      onpointercancel={handleSeekPointerUp}
+      onkeydown={handleSeekKey}
+      class="cursor-pointer py-1.5 touch-none"
     >
-      <div
-        class="h-full"
-        style:width="{playbackStore.progressPercent}%"
-        style:background-color="var(--accent)"
-      ></div>
+      <div class="h-1.5 w-full overflow-hidden rounded-[1px] bg-[var(--surface-highest)]">
+        <div
+          class="h-full"
+          style:width="{playbackStore.progressPercent}%"
+          style:background-color="var(--accent)"
+        ></div>
+      </div>
     </div>
 
     <div class="flex items-center justify-between truncate text-[10.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
