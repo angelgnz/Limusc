@@ -16,6 +16,7 @@ use crate::models::{Album, DownloadProgressEvent, DownloadStatus, DownloadedTrac
 use crate::providers::MediaHub;
 
 const MAX_CONCURRENT_DOWNLOADS: usize = 2;
+const MAX_CONCURRENT_COVER_FETCHES: usize = 6;
 
 #[derive(Debug)]
 struct DownloadJob {
@@ -26,6 +27,7 @@ struct DownloadJob {
 #[derive(Clone)]
 pub struct DownloadManager {
     tx: mpsc::UnboundedSender<DownloadJob>,
+    cover_semaphore: Arc<Semaphore>,
     db: Database,
     hub: MediaHub,
     app: AppHandle,
@@ -35,9 +37,11 @@ impl DownloadManager {
     pub fn spawn(app: AppHandle, db: Database, hub: MediaHub) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<DownloadJob>();
         let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_DOWNLOADS));
+        let cover_semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_COVER_FETCHES));
 
         let mgr = Self {
             tx,
+            cover_semaphore,
             db: db.clone(),
             hub: hub.clone(),
             app: app.clone(),
@@ -105,9 +109,30 @@ impl DownloadManager {
 
     /// Lightweight disk cache for cover thumbnails only (never audio).
     pub async fn get_or_fetch_cover(&self, thumb_key: &str, size: u32) -> AppResult<String> {
-        if let Some(existing) = self.db.get_cached_cover(thumb_key)? {
-            return Ok(existing);
+        let db = self.db.clone();
+        let key = thumb_key.to_string();
+        let existing = tokio::task::spawn_blocking(move || db.get_cached_cover(&key))
+            .await
+            .map_err(|e| AppError::Download(e.to_string()))??;
+        if let Some(path) = existing {
+            return Ok(path);
         }
+
+        let _permit = self
+            .cover_semaphore
+            .acquire()
+            .await
+            .map_err(|_| AppError::Download("Semáforo de carátulas cerrado".into()))?;
+
+        let db = self.db.clone();
+        let key = thumb_key.to_string();
+        let existing = tokio::task::spawn_blocking(move || db.get_cached_cover(&key))
+            .await
+            .map_err(|e| AppError::Download(e.to_string()))??;
+        if let Some(path) = existing {
+            return Ok(path);
+        }
+
         fetch_and_cache_cover(&self.db, &self.hub, thumb_key, size).await
     }
 }
@@ -162,7 +187,13 @@ async fn fetch_and_cache_cover(
     let dest: PathBuf = db.covers_dir().join(file_name);
     tokio::fs::write(&dest, &bytes).await?;
     let dest_str = dest.to_string_lossy().into_owned();
-    db.upsert_cached_cover(thumb_key, &dest_str, bytes.len() as u64)?;
+    let db_c = db.clone();
+    let key_c = thumb_key.to_string();
+    let path_c = dest_str.clone();
+    let byte_size = bytes.len() as u64;
+    tokio::task::spawn_blocking(move || db_c.upsert_cached_cover(&key_c, &path_c, byte_size))
+        .await
+        .map_err(|e| AppError::Download(e.to_string()))??;
     Ok(dest_str)
 }
 

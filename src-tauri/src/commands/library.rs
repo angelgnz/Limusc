@@ -152,8 +152,13 @@ pub async fn get_cover_path(
 ) -> AppResult<String> {
     let target_size = size.unwrap_or(400).clamp(64, 1024);
     if state.hub.is_offline_only().await {
-        if let Some(cached) = state.db.get_cached_cover(&thumb_key)? {
-            return Ok(cached);
+        let db = state.db.clone();
+        let key = thumb_key.clone();
+        let cached = tokio::task::spawn_blocking(move || db.get_cached_cover(&key))
+            .await
+            .map_err(|e| crate::error::AppError::Download(e.to_string()))??;
+        if let Some(path) = cached {
+            return Ok(path);
         }
         return Err(crate::error::AppError::OfflineTrackUnavailable(
             "Carátula no cacheada".into(),

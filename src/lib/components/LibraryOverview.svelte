@@ -6,6 +6,7 @@
   import { playbackStore } from '../stores/playback.svelte';
   import { uiStore } from '../stores/ui.svelte';
   import type { Album, ProviderFilter } from '../types';
+  import { coverImg } from '../utils/coverImg';
   import { formatBitDepthRate, formatBytes, formatTimeMs } from '../utils/format';
   import Icon from './Icon.svelte';
   import { t } from '../i18n/index.svelte';
@@ -201,6 +202,7 @@
             {:else}
               <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                 {#each featuredAlbums as album, idx (album.ratingKey)}
+                  {@const coverUrl = coverFor(album)}
                   <article
                     onmouseenter={() => (uiStore.cursorIndex = idx)}
                     class="limusc-draggable group relative flex flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {uiStore.cursorIndex === idx
@@ -223,10 +225,11 @@
                       }}
                       class="flex flex-1 cursor-pointer flex-col text-left"
                     >
-                      <div class="relative aspect-square w-full overflow-hidden rounded-[2px] limusc-skeleton">
-                        {#if coverFor(album)}
+                      <div class="relative aspect-square w-full overflow-hidden rounded-[2px] bg-[var(--surface-high)] {album.thumbKey ? 'limusc-skeleton' : ''}">
+                        {#if coverUrl}
                           <img
-                            src={coverFor(album)}
+                            use:coverImg
+                            src={coverUrl}
                             alt={album.title}
                             width="240"
                             height="240"
@@ -234,7 +237,6 @@
                             decoding="async"
                             draggable="false"
                             class="limusc-cover-img h-full w-full object-cover"
-                            onload={(e) => e.currentTarget.classList.add('is-loaded')}
                           />
                         {:else if !album.thumbKey}
                           <div class="flex h-full w-full items-center justify-center bg-[var(--surface-high)] text-[var(--outline)]">
@@ -317,6 +319,7 @@
 
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
               {#each localAlbums as album (album.ratingKey)}
+                {@const coverUrl = coverFor(album)}
                 <button
                   type="button"
                   aria-label={t('view.openLocalAlbum', { title: album.title, artist: album.artistName })}
@@ -332,10 +335,11 @@
                   }}
                   class="limusc-draggable flex items-center gap-2.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-2 text-left transition-colors hover:border-[var(--secondary)]"
                 >
-                  <div class="h-12 w-12 shrink-0 overflow-hidden rounded-[2px] limusc-skeleton">
-                    {#if coverFor(album)}
+                  <div class="h-12 w-12 shrink-0 overflow-hidden rounded-[2px] bg-[var(--surface-high)] {album.thumbKey ? 'limusc-skeleton' : ''}">
+                    {#if coverUrl}
                       <img
-                        src={coverFor(album)}
+                        use:coverImg
+                        src={coverUrl}
                         alt={album.title}
                         width="180"
                         height="180"
@@ -343,7 +347,6 @@
                         decoding="async"
                         draggable="false"
                         class="limusc-cover-img h-full w-full object-cover"
-                        onload={(e) => e.currentTarget.classList.add('is-loaded')}
                       />
                     {:else if !album.thumbKey}
                       <div class="flex h-full w-full items-center justify-center bg-[var(--surface-high)] text-[var(--outline)]">

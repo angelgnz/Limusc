@@ -7,6 +7,7 @@
   import { playbackStore } from '../stores/playback.svelte';
   import { uiStore } from '../stores/ui.svelte';
   import type { Album, ProviderFilter } from '../types';
+  import { coverImg } from '../utils/coverImg';
   import { formatBitDepthRate } from '../utils/format';
   import Icon from './Icon.svelte';
   import { t } from '../i18n/index.svelte';
@@ -35,33 +36,80 @@
   let viewportW = $state(1280);
   let rowH = $state(300);
 
+  let scrollRafId: number | null = null;
+  let measureRafId: number | null = null;
+  let scrollIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  let isScrolling = false;
+  let measuredLayoutKey = '';
+
   let columns = $derived(viewportW >= 1280 ? 5 : viewportW >= 768 ? 4 : viewportW >= 640 ? 3 : 2);
   let totalRows = $derived(Math.ceil(albums.length / columns));
-  let firstRow = $derived(Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN_ROWS));
-  let lastRow = $derived(Math.min(totalRows, Math.ceil((scrollTop + viewportH) / rowH) + OVERSCAN_ROWS));
+  let clampedScrollTop = $derived(Math.min(scrollTop, Math.max(0, totalRows * rowH - viewportH)));
+  let firstRow = $derived(Math.max(0, Math.floor(clampedScrollTop / rowH) - OVERSCAN_ROWS));
+  let lastRow = $derived(Math.min(totalRows, Math.ceil((clampedScrollTop + viewportH) / rowH) + OVERSCAN_ROWS));
   let startIdx = $derived(firstRow * columns);
   let visibleAlbums = $derived(albums.slice(startIdx, lastRow * columns));
   let padTop = $derived(firstRow * rowH);
   let padBottom = $derived(Math.max(0, (totalRows - lastRow) * rowH));
 
-  function syncViewport() {
+  function handleScroll() {
+    isScrolling = true;
+    if (scrollIdleTimer) clearTimeout(scrollIdleTimer);
+    scrollIdleTimer = setTimeout(() => {
+      isScrolling = false;
+      scrollIdleTimer = null;
+    }, 120);
+
+    if (scrollRafId !== null) return;
+    scrollRafId = requestAnimationFrame(() => {
+      scrollRafId = null;
+      if (!scroller) return;
+      scrollTop = scroller.scrollTop;
+    });
+  }
+
+  function scheduleRowMeasure() {
+    if (measureRafId !== null) return;
+    measureRafId = requestAnimationFrame(() => {
+      measureRafId = null;
+      if (!scroller) return;
+      const card = gridEl?.firstElementChild as HTMLElement | null;
+      if (!card) return;
+      const key = `${scroller.clientWidth}:${columns}`;
+      if (key === measuredLayoutKey) return;
+      const h = Math.round(card.getBoundingClientRect().height);
+      if (h > 0) {
+        measuredLayoutKey = key;
+        rowH = h + GAP;
+      }
+    });
+  }
+
+  function syncLayout() {
     if (!scroller) return;
-    scrollTop = scroller.scrollTop;
-    viewportH = scroller.clientHeight;
+    viewportH = scroller.clientHeight || 800;
     viewportW = window.innerWidth;
-    const card = gridEl?.firstElementChild as HTMLElement | null;
-    if (card && card.offsetHeight > 0) rowH = card.offsetHeight + GAP;
+    scheduleRowMeasure();
   }
 
   onMount(() => {
-    syncViewport();
-    window.addEventListener('resize', syncViewport);
-    return () => window.removeEventListener('resize', syncViewport);
+    syncLayout();
+    const ro = new ResizeObserver(syncLayout);
+    if (scroller) ro.observe(scroller);
+    window.addEventListener('resize', syncLayout);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', syncLayout);
+      if (scrollRafId !== null) cancelAnimationFrame(scrollRafId);
+      if (measureRafId !== null) cancelAnimationFrame(measureRafId);
+      if (scrollIdleTimer) clearTimeout(scrollIdleTimer);
+    };
   });
 
   $effect(() => {
-    void visibleAlbums;
-    queueMicrotask(syncViewport);
+    if (albums.length > 0 && measuredLayoutKey === '') {
+      scheduleRowMeasure();
+    }
   });
 
   function openAlbum(album: Album, idx: number) {
@@ -139,7 +187,12 @@
     </div>
   </div>
 
-  <div bind:this={scroller} onscroll={syncViewport} class="flex-1 overflow-y-auto px-5 py-4">
+  <div
+    bind:this={scroller}
+    onscroll={handleScroll}
+    style:overflow-anchor="none"
+    class="flex-1 overflow-y-auto px-5 py-4"
+  >
     {#if showLoading}
       <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
         {#each Array(10) as _, i (i)}
@@ -179,8 +232,11 @@
         style:padding-bottom="{padBottom}px"
       >
         {#each visibleAlbums as album, i (album.ratingKey)}
+          {@const coverUrl = coverFor(album)}
           <article
-            onmouseenter={() => (uiStore.cursorIndex = (startIdx + i))}
+            onmouseenter={() => {
+              if (!isScrolling) uiStore.cursorIndex = startIdx + i;
+            }}
             class="limusc-draggable group relative flex flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {uiStore.cursorIndex === (startIdx + i)
               ? 'bg-[var(--surface)]'
               : 'border-[var(--outline-variant)] bg-[var(--surface-low)] hover:border-[var(--outline)] focus-within:border-[var(--outline)]'}"
@@ -201,10 +257,11 @@
               }}
               class="flex flex-1 cursor-pointer flex-col text-left"
             >
-              <div class="relative aspect-square w-full overflow-hidden rounded-[2px] limusc-skeleton">
-                {#if coverFor(album)}
+              <div class="relative aspect-square w-full overflow-hidden rounded-[2px] bg-[var(--surface-high)] {album.thumbKey ? 'limusc-skeleton' : ''}">
+                {#if coverUrl}
                   <img
-                    src={coverFor(album)}
+                    use:coverImg
+                    src={coverUrl}
                     alt={album.title}
                     width="240"
                     height="240"
@@ -212,7 +269,6 @@
                     decoding="async"
                     draggable="false"
                     class="limusc-cover-img h-full w-full object-cover"
-                    onload={(e) => e.currentTarget.classList.add('is-loaded')}
                   />
                 {:else if !album.thumbKey}
                   <div class="flex h-full w-full items-center justify-center bg-[var(--surface-high)] text-[var(--outline)]">
@@ -222,15 +278,15 @@
               </div>
 
               <div class="mt-2.5 flex w-full min-w-0 flex-1 flex-col">
-                <div class="truncate font-[var(--font-display)] text-[13.5px] font-semibold text-[var(--on-surface)]">
+                <div class="h-[19px] truncate font-[var(--font-display)] text-[13.5px] leading-[19px] font-semibold text-[var(--on-surface)]">
                   {album.title}
                 </div>
-                <div class="truncate text-[12px] text-[var(--on-surface-muted)]">
+                <div class="h-[17px] truncate text-[12px] leading-[17px] text-[var(--on-surface-muted)]">
                   {album.artistName}
                 </div>
 
-                <div class="mt-2 flex items-center justify-between border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] limusc-mono-nums">
-                  <span class="flex items-center gap-1.5 text-[var(--on-surface-muted)]">
+                <div class="mt-2 flex h-[22px] items-center justify-between gap-2 whitespace-nowrap border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] limusc-mono-nums">
+                  <span class="flex shrink-0 items-center gap-1.5 text-[var(--on-surface-muted)]">
                     <span>{album.year ?? '—'}</span>
                     {#if authStore.hasBothProviders}
                       <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase text-[var(--on-surface-muted)]">
@@ -239,11 +295,11 @@
                     {/if}
                   </span>
                   {#if playingAlbumKey === album.ratingKey}
-                    <span class="font-semibold" style:color="var(--accent)">{t('view.playingBadge')}</span>
+                    <span class="truncate font-semibold" style:color="var(--accent)">{t('view.playingBadge')}</span>
                   {:else if album.isDownloaded}
-                    <span class="text-[var(--secondary)]">{t('view.localBadge')}</span>
+                    <span class="truncate text-[var(--secondary)]">{t('view.localBadge')}</span>
                   {:else}
-                    <span class="text-[var(--on-surface-muted)]">{formatBitDepthRate(album.codecSummary)}</span>
+                    <span class="truncate text-[var(--on-surface-muted)]">{formatBitDepthRate(album.codecSummary)}</span>
                   {/if}
                 </div>
               </div>

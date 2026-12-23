@@ -28,7 +28,13 @@ class LibraryStore {
   loading = $state(false);
   error = $state<string | null>(null);
 
+  private readonly maxCoverConcurrency = 6;
+  private readonly maxPendingCovers = 48;
+  private readonly failedCoverTtlMs = 60_000;
   private inflightCovers = new Set<string>();
+  private pendingCoverQueue: string[] = [];
+  private pendingCoverSet = new Set<string>();
+  private failedCovers = new Map<string, number>();
   private activeLoads = 0;
 
   private beginLoad() {
@@ -48,6 +54,7 @@ class LibraryStore {
   async setProviderFilter(next: ProviderFilter) {
     this.providerFilter = next;
     this.activeArtistFilter = null;
+    this.failedCovers.clear();
     await Promise.allSettled([
       this.loadAlbums(),
       this.loadArtists(),
@@ -69,6 +76,7 @@ class LibraryStore {
     this.beginLoad();
     this.albumsLoading = true;
     this.albumsError = null;
+    this.failedCovers.clear();
     try {
       this.albums = await api.getAlbums(artistRatingKey, this.activeProviderParam());
       this.error = null;
@@ -175,7 +183,36 @@ class LibraryStore {
     if (!thumbKey) return null;
     const cached = this.coverUrls.get(thumbKey);
     if (cached) return cached;
+    const failedUntil = this.failedCovers.get(thumbKey);
+    if (failedUntil !== undefined) {
+      if (Date.now() < failedUntil) return null;
+      this.failedCovers.delete(thumbKey);
+    }
     if (!this.inflightCovers.has(thumbKey)) {
+      this.enqueueCover(thumbKey);
+    }
+    return null;
+  }
+
+  private enqueueCover(thumbKey: string) {
+    if (this.pendingCoverSet.has(thumbKey)) {
+      const idx = this.pendingCoverQueue.indexOf(thumbKey);
+      if (idx !== -1) this.pendingCoverQueue.splice(idx, 1);
+    } else {
+      this.pendingCoverSet.add(thumbKey);
+    }
+    this.pendingCoverQueue.push(thumbKey);
+    while (this.pendingCoverQueue.length > this.maxPendingCovers) {
+      const evicted = this.pendingCoverQueue.shift();
+      if (evicted !== undefined) this.pendingCoverSet.delete(evicted);
+    }
+    this.pumpCoverQueue();
+  }
+
+  private pumpCoverQueue() {
+    while (this.inflightCovers.size < this.maxCoverConcurrency && this.pendingCoverQueue.length > 0) {
+      const thumbKey = this.pendingCoverQueue.pop()!;
+      this.pendingCoverSet.delete(thumbKey);
       this.inflightCovers.add(thumbKey);
       api
         .getCoverPath(thumbKey, 400)
@@ -186,13 +223,13 @@ class LibraryStore {
           }
         })
         .catch(() => {
-          // ignore uncached covers in offline mode
+          this.failedCovers.set(thumbKey, Date.now() + this.failedCoverTtlMs);
         })
         .finally(() => {
           this.inflightCovers.delete(thumbKey);
+          this.pumpCoverQueue();
         });
     }
-    return null;
   }
 }
 

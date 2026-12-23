@@ -71,6 +71,7 @@ impl Database {
         let db_path = data_dir.join("limusc.db");
         let conn = Connection::open(db_path)?;
         conn.execute_batch(SCHEMA_SQL)?;
+        conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;")?;
         ensure_provider_columns(&conn)?;
 
         Ok(Self {
@@ -469,22 +470,20 @@ impl Database {
     }
 
     pub fn get_cached_cover(&self, thumb_key: &str) -> AppResult<Option<String>> {
-        let conn = self.conn.lock().expect("db mutex poisoned");
-        let path: Option<String> = conn
-            .query_row(
+        let path: Option<String> = {
+            let conn = self.conn.lock().expect("db mutex poisoned");
+            conn.query_row(
                 "SELECT local_path FROM cover_cache WHERE thumb_key = ?1",
                 params![thumb_key],
                 |row| row.get(0),
             )
-            .optional()?;
+            .optional()?
+        };
         if let Some(ref p) = path {
             if Path::new(p).exists() {
-                let _ = conn.execute(
-                    "UPDATE cover_cache SET last_accessed_at = ?2 WHERE thumb_key = ?1",
-                    params![thumb_key, now_unix()],
-                );
                 return Ok(path);
             } else {
+                let conn = self.conn.lock().expect("db mutex poisoned");
                 let _ = conn.execute(
                     "DELETE FROM cover_cache WHERE thumb_key = ?1",
                     params![thumb_key],

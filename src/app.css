@@ -250,9 +250,26 @@
 
 /* Cover placeholder: shimmer until the image loads */
 .limusc-skeleton {
-  background: linear-gradient(90deg, var(--surface-high) 25%, var(--surface-highest, var(--surface-low)) 50%, var(--surface-high) 75%);
-  background-size: 200% 100%;
+  position: relative;
+  background-color: var(--surface-high);
+}
+.limusc-skeleton::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--surface-highest, var(--surface-low)) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
   animation: limusc-shimmer 1.4s linear infinite;
+}
+.limusc-skeleton:has(> .limusc-cover-img.is-loaded)::after {
+  animation: none;
+  display: none;
 }
 .limusc-cover-img {
   opacity: 0;
@@ -262,8 +279,8 @@
   opacity: 1;
 }
 @keyframes limusc-shimmer {
-  to { background-position: -200% 0; }
+  to { transform: translateX(100%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .limusc-skeleton { animation: none; }
+  .limusc-skeleton::after { animation: none; display: none; }
 }
