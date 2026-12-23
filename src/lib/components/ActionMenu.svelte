@@ -293,6 +293,20 @@
         e.preventDefault();
         e.stopPropagation();
         focusItem(Math.max(0, items.length - 1));
+      } else if (e.key === 'ArrowLeft' || e.key === 'h') {
+        e.preventDefault();
+        e.stopPropagation();
+        uiStore.closeActionMenu();
+        if (prevFocused?.isConnected) prevFocused.focus();
+      } else if (e.key === 'ArrowRight' || e.key === 'l') {
+        e.preventDefault();
+        e.stopPropagation();
+        const chosen = items[focusedIdx];
+        if (chosen) {
+          chosen.action();
+          uiStore.closeActionMenu();
+          if (prevFocused?.isConnected) prevFocused.focus();
+        }
       } else if (e.key === 'Enter') {
         e.preventDefault();
         e.stopPropagation();

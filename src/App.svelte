@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { t } from './lib/i18n/index.svelte';
   import { subscribeLimuscEvents } from './lib/api/events';
   import ActionMenu from './lib/components/ActionMenu.svelte';
@@ -14,6 +14,7 @@
   import PlayerBar from './lib/components/PlayerBar.svelte';
   import QueuePanel from './lib/components/QueuePanel.svelte';
   import SettingsView from './lib/components/SettingsView.svelte';
+  import ShortcutsModal from './lib/components/ShortcutsModal.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
   import TopBar from './lib/components/TopBar.svelte';
   import { authStore } from './lib/stores/auth.svelte';
@@ -44,6 +45,28 @@
     }
   });
 
+  let lastKeyboardSeq = uiStore.cursorKeyboardSeq;
+  $effect(() => {
+    const seq = uiStore.cursorKeyboardSeq;
+    if (seq === lastKeyboardSeq) return;
+    lastKeyboardSeq = seq;
+    untrack(() => {
+      if (
+        uiStore.view !== 'library' &&
+        uiStore.view !== 'album-detail' &&
+        uiStore.view !== 'artists' &&
+        uiStore.view !== 'playlists' &&
+        uiStore.view !== 'playlist-detail'
+      ) {
+        return;
+      }
+      queueMicrotask(() => {
+        const el = document.querySelector<HTMLElement>('[data-cursor-active="true"]');
+        el?.scrollIntoView({ block: 'nearest' });
+      });
+    });
+  });
+
   async function refreshInitialData() {
     await Promise.allSettled([
       libraryStore.loadAlbums(),
@@ -57,16 +80,103 @@
     uiStore.autoCollapsedMini = window.innerWidth < 480;
   }
 
+  let pendingG = false;
+  let pendingGTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearPendingG() {
+    pendingG = false;
+    if (pendingGTimer) {
+      clearTimeout(pendingGTimer);
+      pendingGTimer = null;
+    }
+  }
+
+  function navigateMenu(view: 'library' | 'albums' | 'artists' | 'playlists' | 'downloads' | 'now-playing' | 'settings') {
+    if ((view === 'library' || view === 'albums') && libraryStore.activeArtistFilter) {
+      void libraryStore.clearArtistFilter();
+    }
+    uiStore.navigate(view);
+  }
+
+  function gridColumnsForView(view: string): number {
+    if (view === 'albums' || view === 'downloads' || view === 'library') {
+      return window.innerWidth >= 1280 ? 5 : window.innerWidth >= 768 ? 4 : window.innerWidth >= 640 ? 3 : 2;
+    }
+    if (view === 'artists') {
+      return window.innerWidth >= 1024 ? 3 : window.innerWidth >= 640 ? 2 : 1;
+    }
+    return 1;
+  }
+
+  function maxItemsForView(view: string): number {
+    if (view === 'album-detail') return libraryStore.selectedAlbumTracks.length;
+    if (view === 'downloads') return downloadsStore.albums.length;
+    if (view === 'artists') return libraryStore.artists.length;
+    if (view === 'playlists') return libraryStore.playlists.length;
+    if (view === 'playlist-detail') return libraryStore.selectedPlaylistTracks.length;
+    if (view === 'library') return Math.min(10, libraryStore.albums.length);
+    if (view === 'albums') return libraryStore.albums.length;
+    return 0;
+  }
+
+  function openSelectedContextMenu() {
+    const activeEl = document.querySelector<HTMLElement>('[data-cursor-active="true"]');
+    const rect = activeEl?.getBoundingClientRect();
+    const x = rect ? rect.left + Math.min(48, rect.width / 2) : window.innerWidth / 2;
+    const y = rect ? rect.top + Math.min(48, rect.height / 2) : window.innerHeight / 2;
+
+    if (uiStore.view === 'library') {
+      const album = libraryStore.albums.slice(0, 10)[uiStore.cursorIndex];
+      if (album) uiStore.openActionMenu({ kind: 'album', album, x, y });
+    } else if (uiStore.view === 'albums') {
+      const album = libraryStore.albums[uiStore.cursorIndex];
+      if (album) uiStore.openActionMenu({ kind: 'album', album, x, y });
+    } else if (uiStore.view === 'downloads') {
+      const album = downloadsStore.albums[uiStore.cursorIndex];
+      if (album) uiStore.openActionMenu({ kind: 'album', album, x, y });
+    } else if (uiStore.view === 'playlists') {
+      const playlist = libraryStore.playlists[uiStore.cursorIndex];
+      if (playlist) uiStore.openActionMenu({ kind: 'playlist', playlist, x, y });
+    } else if (uiStore.view === 'album-detail') {
+      const track = libraryStore.selectedAlbumTracks[uiStore.cursorIndex];
+      if (track) {
+        uiStore.openActionMenu({
+          kind: 'track',
+          track,
+          album: libraryStore.selectedAlbum ?? undefined,
+          queue: libraryStore.selectedAlbumTracks,
+          startIndex: uiStore.cursorIndex,
+          x,
+          y,
+        });
+      }
+    } else if (uiStore.view === 'playlist-detail') {
+      const track = libraryStore.selectedPlaylistTracks[uiStore.cursorIndex];
+      if (track) {
+        uiStore.openActionMenu({
+          kind: 'track',
+          track,
+          queue: libraryStore.selectedPlaylistTracks,
+          startIndex: uiStore.cursorIndex,
+          x,
+          y,
+        });
+      }
+    }
+  }
+
   function handleGlobalKeydown(e: KeyboardEvent) {
     const target = e.target as HTMLElement | null;
     const isTyping =
       target?.tagName === 'INPUT' ||
       target?.tagName === 'TEXTAREA' ||
+      target?.tagName === 'SELECT' ||
       target?.isContentEditable;
 
     // Ctrl+K -> Command Palette
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
+      clearPendingG();
       if (uiStore.commandPaletteOpen) uiStore.closePalette();
       else uiStore.openPalette();
       return;
@@ -75,6 +185,7 @@
     // Ctrl+M -> Mini-Player toggle
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') {
       e.preventDefault();
+      clearPendingG();
       void uiStore.toggleMiniPlayer();
       return;
     }
@@ -82,11 +193,96 @@
     // Ctrl+, -> Settings toggle
     if ((e.ctrlKey || e.metaKey) && e.key === ',') {
       e.preventDefault();
+      clearPendingG();
       uiStore.navigate(uiStore.view === 'settings' ? uiStore.lastListView : 'settings');
       return;
     }
 
-    if (uiStore.commandPaletteOpen || isTyping) return;
+    if (uiStore.shortcutsOpen) {
+      if (e.key === 'Escape' || (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+        e.preventDefault();
+        uiStore.closeShortcuts();
+      }
+      return;
+    }
+
+    if (e.key === 'Escape' && uiStore.commandPaletteOpen) {
+      e.preventDefault();
+      uiStore.closePalette();
+      return;
+    }
+
+    if (uiStore.commandPaletteOpen || uiStore.actionMenu) return;
+
+    if (e.key === 'Escape' && isTyping) {
+      target?.blur();
+      return;
+    }
+
+    if (isTyping || e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.key === '?') {
+      e.preventDefault();
+      clearPendingG();
+      uiStore.toggleShortcuts();
+      return;
+    }
+
+    // Handle `g <key>` navigation chords
+    if (pendingG) {
+      clearPendingG();
+      const k = e.key.toLowerCase();
+      if (k === 'g') {
+        e.preventDefault();
+        if (uiStore.view === 'settings') {
+          document.querySelector('main section')?.scrollTo({ top: 0 });
+        } else {
+          uiStore.setCursorFromKeyboard(0);
+        }
+        return;
+      }
+      if (k === 'l') {
+        e.preventDefault();
+        navigateMenu('library');
+        return;
+      }
+      if (k === 'a') {
+        e.preventDefault();
+        navigateMenu('albums');
+        return;
+      }
+      if (k === 'r') {
+        e.preventDefault();
+        navigateMenu('artists');
+        return;
+      }
+      if (k === 'p') {
+        e.preventDefault();
+        navigateMenu('playlists');
+        return;
+      }
+      if (k === 'd') {
+        e.preventDefault();
+        navigateMenu('downloads');
+        return;
+      }
+      if (k === 'n') {
+        e.preventDefault();
+        navigateMenu('now-playing');
+        return;
+      }
+      if (k === 's') {
+        e.preventDefault();
+        navigateMenu('settings');
+        return;
+      }
+    }
+
+    if (e.key === 'g') {
+      pendingG = true;
+      pendingGTimer = setTimeout(clearPendingG, 900);
+      return;
+    }
 
     if (e.key === '/') {
       e.preventDefault();
@@ -100,31 +296,139 @@
       return;
     }
 
-    if (e.key === 'j') {
+    // Direct menu & panel shortcuts
+    if (e.key === '1') {
       e.preventDefault();
-      const maxLen =
-        uiStore.view === 'album-detail'
-          ? libraryStore.selectedAlbumTracks.length
-          : uiStore.view === 'downloads'
-            ? downloadsStore.albums.length
-            : uiStore.view === 'artists'
-              ? libraryStore.artists.length
-              : uiStore.view === 'playlists'
-                ? libraryStore.playlists.length
-                : uiStore.view === 'playlist-detail'
-                  ? libraryStore.selectedPlaylistTracks.length
-                  : uiStore.view === 'library'
-                    ? Math.min(10, libraryStore.albums.length)
-                    : libraryStore.albums.length;
-      if (maxLen > 0) {
-        uiStore.cursorIndex = Math.min(maxLen - 1, uiStore.cursorIndex + 1);
+      navigateMenu('library');
+      return;
+    }
+    if (e.key === '2') {
+      e.preventDefault();
+      navigateMenu('albums');
+      return;
+    }
+    if (e.key === '3') {
+      e.preventDefault();
+      navigateMenu('artists');
+      return;
+    }
+    if (e.key === '4') {
+      e.preventDefault();
+      navigateMenu('playlists');
+      return;
+    }
+    if (e.key === '5') {
+      e.preventDefault();
+      navigateMenu('downloads');
+      return;
+    }
+    if (e.key === '0') {
+      e.preventDefault();
+      navigateMenu('now-playing');
+      return;
+    }
+    if (e.key === 'q') {
+      e.preventDefault();
+      uiStore.queueOpen = !uiStore.queueOpen;
+      return;
+    }
+    if (e.key === 'o') {
+      e.preventDefault();
+      void authStore.toggleOfflineOnly().then(() => libraryStore.loadAlbums());
+      return;
+    }
+    if (e.key === 'n') {
+      e.preventDefault();
+      void playbackStore.next();
+      return;
+    }
+    if (e.key === 'p') {
+      e.preventDefault();
+      void playbackStore.prev();
+      return;
+    }
+    if (e.key === 'm') {
+      e.preventDefault();
+      openSelectedContextMenu();
+      return;
+    }
+
+    // Back / close detail or settings
+    if (e.key === 'Escape' || e.key === 'Backspace') {
+      if (uiStore.view === 'album-detail' || uiStore.view === 'settings') {
+        e.preventDefault();
+        uiStore.navigate(uiStore.lastListView);
+      } else if (uiStore.view === 'playlist-detail') {
+        e.preventDefault();
+        uiStore.navigate('playlists');
       }
       return;
     }
 
-    if (e.key === 'k') {
-      e.preventDefault();
-      uiStore.cursorIndex = Math.max(0, uiStore.cursorIndex - 1);
+    // Settings view owns its own hjkl / arrow navigation
+    if (uiStore.view === 'settings') return;
+
+    const maxLen = maxItemsForView(uiStore.view);
+    const cols = gridColumnsForView(uiStore.view);
+
+    if (e.key === 'j' || e.key === 'ArrowDown') {
+      if (maxLen > 0) {
+        e.preventDefault();
+        uiStore.setCursorFromKeyboard(Math.min(maxLen - 1, uiStore.cursorIndex + cols));
+      }
+      return;
+    }
+
+    if (e.key === 'k' || e.key === 'ArrowUp') {
+      if (maxLen > 0) {
+        e.preventDefault();
+        uiStore.setCursorFromKeyboard(Math.max(0, uiStore.cursorIndex - cols));
+      }
+      return;
+    }
+
+    if (e.key === 'l' || e.key === 'ArrowRight') {
+      if (cols > 1 && maxLen > 0) {
+        e.preventDefault();
+        uiStore.setCursorFromKeyboard(Math.min(maxLen - 1, uiStore.cursorIndex + 1));
+      } else if (uiStore.view === 'playlists') {
+        const pl = libraryStore.playlists[uiStore.cursorIndex];
+        if (pl) {
+          e.preventDefault();
+          void libraryStore.openPlaylist(pl);
+          uiStore.navigate('playlist-detail');
+        }
+      }
+      return;
+    }
+
+    if (e.key === 'h' || e.key === 'ArrowLeft') {
+      if (cols > 1 && maxLen > 0) {
+        e.preventDefault();
+        uiStore.setCursorFromKeyboard(Math.max(0, uiStore.cursorIndex - 1));
+      } else if (uiStore.view === 'album-detail') {
+        e.preventDefault();
+        uiStore.navigate(uiStore.lastListView);
+      } else if (uiStore.view === 'playlist-detail') {
+        e.preventDefault();
+        uiStore.navigate('playlists');
+      }
+      return;
+    }
+
+    if (e.key === 'Home') {
+      if (maxLen > 0) {
+        e.preventDefault();
+        uiStore.setCursorFromKeyboard(0);
+      }
+      return;
+    }
+
+    if (e.key === 'End' || e.key === 'G') {
+      if (maxLen > 0) {
+        e.preventDefault();
+        uiStore.setCursorFromKeyboard(maxLen - 1);
+      }
       return;
     }
 
@@ -209,12 +513,6 @@
       }
       return;
     }
-
-    if (e.key === 'Escape' && uiStore.view === 'album-detail') {
-      uiStore.navigate(uiStore.lastListView);
-    } else if (e.key === 'Escape' && uiStore.view === 'playlist-detail') {
-      uiStore.navigate('playlists');
-    }
   }
 
   function handleGlobalContextMenu(e: MouseEvent) {
@@ -260,6 +558,7 @@
     })();
 
     return () => {
+      clearPendingG();
       window.removeEventListener('resize', handleWindowResize);
       window.removeEventListener('keydown', handleGlobalKeydown);
       window.removeEventListener('contextmenu', handleGlobalContextMenu);
@@ -331,6 +630,7 @@
                   {#each libraryStore.artists as artist, idx (artist.ratingKey)}
                     <button
                       type="button"
+                      data-cursor-active={uiStore.cursorIndex === idx ? 'true' : undefined}
                       onmouseenter={() => (uiStore.cursorIndex = idx)}
                       onclick={() => {
                         uiStore.cursorIndex = idx;
@@ -394,6 +694,7 @@
                   {#each libraryStore.playlists as pl, idx (pl.ratingKey)}
                     <button
                       type="button"
+                      data-cursor-active={uiStore.cursorIndex === idx ? 'true' : undefined}
                       onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'playlist', playlist: pl })}
                       onmouseenter={() => (uiStore.cursorIndex = idx)}
                       onclick={() => {
@@ -484,6 +785,7 @@
                 {#each libraryStore.selectedPlaylistTracks as track, idx (track.ratingKey + '-' + idx)}
                   <button
                     type="button"
+                    data-cursor-active={uiStore.cursorIndex === idx ? 'true' : undefined}
                     onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'track', track })}
                     onmouseenter={() => (uiStore.cursorIndex = idx)}
                     onclick={() => {
@@ -567,6 +869,7 @@
 {/if}
 
 <CommandPalette />
+<ShortcutsModal />
 <ActionMenu />
 <DragGhost />
 

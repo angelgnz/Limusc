@@ -123,12 +123,6 @@
           {/each}
         </div>
       {/if}
-
-      <div class="hidden items-center gap-2 text-[11px] text-[var(--on-surface-muted)] sm:flex">
-        <span class="limusc-kbd">j/k</span><span>{t('view.hintMove')}</span>
-        <span class="limusc-kbd">d</span><span>{t('view.hintDownload')}</span>
-        <span class="limusc-kbd">Enter</span><span>{t('view.hintOpen')}</span>
-      </div>
     </div>
   </div>
 
@@ -212,6 +206,7 @@
               <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                 {#each featuredAlbums as album, idx (album.ratingKey)}
                   <article
+                    data-cursor-active={uiStore.cursorIndex === idx ? 'true' : undefined}
                     onmouseenter={() => (uiStore.cursorIndex = idx)}
                     class="limusc-draggable group relative flex flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {uiStore.cursorIndex === idx
                       ? 'bg-[var(--surface)]'

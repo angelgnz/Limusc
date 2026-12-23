@@ -10,8 +10,10 @@ class UiStore {
   view = $state<ViewId>('library');
   lastListView = $state<'library' | 'albums' | 'downloads'>('library');
   cursorIndex = $state(0);
+  cursorKeyboardSeq = $state(0);
   queueOpen = $state(true);
   commandPaletteOpen = $state(false);
+  shortcutsOpen = $state(false);
   actionMenu = $state<ActionMenuTarget | null>(null);
   miniPlayer = $state(false);
   autoCollapsedMini = $state(false);
@@ -33,6 +35,11 @@ class UiStore {
     this.actionMenu = null;
   }
 
+  setCursorFromKeyboard(index: number) {
+    this.cursorIndex = index;
+    this.cursorKeyboardSeq += 1;
+  }
+
   openActionMenu(target: ActionMenuTarget) {
     this.actionMenu = target;
   }
@@ -42,11 +49,27 @@ class UiStore {
   }
 
   openPalette() {
+    this.shortcutsOpen = false;
     this.commandPaletteOpen = true;
   }
 
   closePalette() {
     this.commandPaletteOpen = false;
+  }
+
+  openShortcuts() {
+    this.actionMenu = null;
+    this.commandPaletteOpen = false;
+    this.shortcutsOpen = true;
+  }
+
+  closeShortcuts() {
+    this.shortcutsOpen = false;
+  }
+
+  toggleShortcuts() {
+    if (this.shortcutsOpen) this.closeShortcuts();
+    else this.openShortcuts();
   }
 
   showToast(message: string, durationMs = 2800) {

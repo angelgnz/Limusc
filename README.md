@@ -2,6 +2,22 @@
 
 **Limusc** (*Libre / Linux Music Client*) es un cliente nativo y ligero de música para **Plex** en Linux, construido con **Tauri v2 + Rust + Svelte 5 + Tailwind CSS v4**. Diseñado para gestores de ventanas *tiling* (Sway, Hyprland, i3), con reproducción **gapless real** mediante `libmpv` sobre **PipeWire**, control explícito de descargas locales en **SQLite** y temas adaptativos (**Camaleón** y **Custom**) en modo **Dark** / **Light**.
 
+![Limusc — Vista de Biblioteca](docs/screenshots/01-library.png)
+
+## Capturas
+
+| Álbumes | Detalle del álbum en reproducción |
+| --- | --- |
+| ![Álbumes](docs/screenshots/02-albums.png) | ![Detalle del álbum](docs/screenshots/03-album-detail.png) |
+
+| En reproducción | Búsqueda rápida (`Ctrl+K`) |
+| --- | --- |
+| ![En reproducción](docs/screenshots/04-now-playing.png) | ![Búsqueda rápida](docs/screenshots/05-search.png) |
+
+| Guía de atajos (`?`) | Ajustes |
+| --- | --- |
+| ![Guía de atajos](docs/screenshots/06-shortcuts.png) | ![Ajustes](docs/screenshots/07-settings.png) |
+
 ## Características
 
 - **Autenticación y descubrimiento Plex:** Login mediante PIN/OAuth contra `plex.tv`, descubrimiento de servidores priorizando conexiones locales directas, navegación por Biblioteca / Artistas / Álbumes / Playlists, búsqueda global y reporte de estado `/:timeline` para *scrobbling*.
@@ -39,14 +55,27 @@
 
 | Atajo | Acción |
 | --- | --- |
-| `Ctrl+K` | Abrir / cerrar Paleta de comandos |
-| `/` | Abrir búsqueda rápida en la paleta |
-| `j` / `k` | Mover selección en listas y cuadrículas |
-| `Enter` | Abrir álbum o reproducir pista seleccionada |
-| `Space` | Pausar / reanudar reproducción |
+| `hjkl` / `↑↓←→` | Mover selección arriba, abajo, izquierda y derecha (listas, cuadrículas y ajustes) |
+| `gg` / `Home` | Ir al primer elemento |
+| `G` / `End` | Ir al último elemento |
+| `Enter` | Abrir selección o reproducir pista |
+| `m` | Abrir menú de acciones para el elemento seleccionado |
 | `d` | Descargar o eliminar copia local del elemento seleccionado |
+| `0` / `g n` | Ir a *En reproducción* |
+| `1` / `g l` | Ir a *Biblioteca* |
+| `2` / `g a` | Ir a *Álbumes* |
+| `3` / `g r` | Ir a *Artistas* |
+| `4` / `g p` | Ir a *Playlists* |
+| `5` / `g d` | Ir a *Descargas locales* |
+| `Ctrl+,` / `g s` | Abrir / cerrar *Ajustes* |
+| `q` | Mostrar / ocultar cola de reproducción |
+| `o` | Alternar modo *Solo sin conexión* |
+| `Ctrl+K` / `/` | Abrir búsqueda / paleta de comandos |
 | `Ctrl+M` | Alternar modo Mini-Player |
-| `Esc` | Cerrar paleta/menú, cancelar arrastre o volver desde el detalle |
+| `?` | Abrir / cerrar guía de atajos de teclado |
+| `Space` | Pausar / reanudar reproducción |
+| `n` / `p` | Pista siguiente / anterior |
+| `Esc` / `Backspace` | Cerrar paleta/menú/guía o volver atrás desde el detalle o *Ajustes* |
 
 ## Arquitectura
 
@@ -69,7 +98,7 @@
         ├── stores/        # Estado reactivo Svelte 5 (incl. drag y theme)
         ├── types/         # Interfaces TypeScript espejo de models.rs
         ├── utils/         # Extracción HSL saturada y formateo técnico
-        └── components/    # TopBar, Sidebar, LibraryGrid, AlbumDetail, QueuePanel, ActionMenu, DragGhost, PlayerBar, MiniPlayer, CommandPalette, AuthScreen, SettingsView
+        └── components/    # TopBar, Sidebar, LibraryGrid, AlbumDetail, QueuePanel, ActionMenu, DragGhost, PlayerBar, MiniPlayer, CommandPalette, ShortcutsModal, AuthScreen, SettingsView
 ```
 
 ## Requisitos del sistema (Linux)

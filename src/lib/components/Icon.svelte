@@ -36,7 +36,8 @@
       | 'arrow-down'
       | 'list-plus'
       | 'list-end'
-      | 'alert-triangle';
+      | 'alert-triangle'
+      | 'keyboard';
     size?: number;
     class?: string;
   }
@@ -134,5 +135,7 @@
     <path d="M4 6h16" /><path d="M4 12h10" /><path d="M4 18h7" /><path d="m16 15 3 3-3 3" /><path d="M19 18h-5" />
   {:else if name === 'alert-triangle'}
     <path d="m12 3 9 17H3L12 3z" /><path d="M12 9v5" /><path d="M12 17h.01" />
+  {:else if name === 'keyboard'}
+    <rect x="2" y="5" width="20" height="14" rx="2" /><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 16h10" />
   {/if}
 </svg>

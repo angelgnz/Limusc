@@ -71,9 +71,17 @@
     </button>
 
     <div class="hidden items-center gap-2 text-[11px] text-[var(--on-surface-muted)] sm:flex">
-      <span class="limusc-kbd">j/k</span><span>{t('view.hintNavigate')}</span>
+      <span class="limusc-kbd">j/k</span><span>/</span><span class="limusc-kbd">↑↓</span><span>{t('view.hintNavigate')}</span>
       <span class="limusc-kbd">Enter</span><span>{t('view.hintPlay')}</span>
       <span class="limusc-kbd">d</span><span>{t('view.hintDownload')}</span>
+      <button
+        type="button"
+        onclick={() => uiStore.openShortcuts()}
+        aria-label={t('shortcuts.title')}
+        class="flex items-center gap-1 rounded-[3px] hover:text-[var(--on-surface)]"
+      >
+        <span class="limusc-kbd">?</span><span>{t('view.hintShortcuts')}</span>
+      </button>
     </div>
   </div>
 
@@ -187,6 +195,7 @@
           <tbody>
             {#each tracks as track, idx (track.ratingKey)}
               <tr
+                data-cursor-active={uiStore.cursorIndex === idx ? 'true' : undefined}
                 onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'track', track, album })}
                 onclick={(e) => {
                   if ((e.target as HTMLElement).closest('button')) return;

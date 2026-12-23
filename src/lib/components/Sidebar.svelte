@@ -22,8 +22,8 @@
   const navItems: { id: ViewId; label: MessageKey; icon: 'disc' | 'library' | 'users' | 'list-music' }[] = [
     { id: 'now-playing', label: 'nav.nowPlaying', icon: 'disc' },
     { id: 'library', label: 'nav.library', icon: 'library' },
-    { id: 'artists', label: 'nav.artists', icon: 'users' },
     { id: 'albums', label: 'nav.albums', icon: 'disc' },
+    { id: 'artists', label: 'nav.artists', icon: 'users' },
     { id: 'playlists', label: 'nav.playlists', icon: 'list-music' },
   ];
 

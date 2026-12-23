@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { authStore } from '../stores/auth.svelte';
   import { downloadsStore } from '../stores/downloads.svelte';
   import { dragStore } from '../stores/drag.svelte';
@@ -58,6 +58,7 @@
   let lastScrollTop = 0;
   let lastScrollTime = 0;
   let measuredLayoutKey = '';
+  let lastKeyboardSeq = uiStore.cursorKeyboardSeq;
 
   let columns = $derived(viewportW >= 1280 ? 5 : viewportW >= 768 ? 4 : viewportW >= 640 ? 3 : 2);
   let totalRows = $derived(Math.ceil(albums.length / columns));
@@ -165,6 +166,35 @@
     }
   });
 
+  $effect(() => {
+    const seq = uiStore.cursorKeyboardSeq;
+    if (seq === lastKeyboardSeq) return;
+    lastKeyboardSeq = seq;
+    untrack(() => {
+      if (!scroller || albums.length === 0) return;
+      const idx = Math.max(0, Math.min(albums.length - 1, uiStore.cursorIndex));
+      const row = Math.floor(idx / columns);
+      const padY = 16;
+      const itemTop = padY + row * rowH;
+      const itemBottom = itemTop + Math.max(0, rowH - GAP);
+      const viewTop = scroller.scrollTop;
+      const viewBottom = viewTop + scroller.clientHeight;
+
+      let nextTop: number | null = null;
+      if (itemTop < viewTop + padY) {
+        nextTop = Math.max(0, itemTop - padY);
+      } else if (itemBottom > viewBottom - padY) {
+        nextTop = Math.max(0, itemBottom - scroller.clientHeight + padY);
+      }
+
+      if (nextTop !== null) {
+        scroller.scrollTop = nextTop;
+        scrollTop = nextTop;
+        lastScrollTop = nextTop;
+      }
+    });
+  });
+
   function openAlbum(album: Album, idx: number) {
     uiStore.cursorIndex = idx;
     void libraryStore.openAlbum(album);
@@ -242,12 +272,6 @@
           {/each}
         </div>
       {/if}
-
-      <div class="hidden items-center gap-2 text-[11px] text-[var(--on-surface-muted)] sm:flex">
-        <span class="limusc-kbd">j/k</span><span>{t('view.hintMove')}</span>
-        <span class="limusc-kbd">d</span><span>{t('view.hintDownload')}</span>
-        <span class="limusc-kbd">Enter</span><span>{t('view.hintOpen')}</span>
-      </div>
     </div>
   </div>
 
@@ -297,6 +321,7 @@
           >
             {#each row.cells as cell, colIdx (colIdx)}
               <article
+                data-cursor-active={uiStore.cursorIndex === cell.absIndex ? 'true' : undefined}
                 onmouseenter={() => {
                   if (!isScrolling) uiStore.cursorIndex = cell.absIndex;
                 }}

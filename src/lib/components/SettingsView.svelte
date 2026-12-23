@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { authStore } from '../stores/auth.svelte';
   import { downloadsStore } from '../stores/downloads.svelte';
@@ -25,11 +26,70 @@
     { key: 'tertiary', label: 'settings.colorTertiary' },
   ];
 
+  let sectionEl: HTMLElement | undefined = $state();
+
   // Inline Jellyfin connect state
   let jfMethod = $state<'password' | 'quickconnect'>('password');
   let jfUrl = $state(authStore.jellyfinSession?.serverUrl ?? 'http://localhost:8096');
   let jfUser = $state('');
   let jfPass = $state('');
+
+  function isTextEntryFocused(): boolean {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el) return false;
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable) return true;
+    if (el.tagName === 'INPUT') {
+      const type = (el as HTMLInputElement).type;
+      return type !== 'color' && type !== 'checkbox' && type !== 'radio' && type !== 'button';
+    }
+    return false;
+  }
+
+  function focusableControls(): HTMLElement[] {
+    if (!sectionEl) return [];
+    const nodes = Array.from(
+      sectionEl.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]'),
+    );
+    return nodes.filter((el) => el.offsetParent !== null);
+  }
+
+  onMount(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (uiStore.view !== 'settings') return;
+      if (uiStore.commandPaletteOpen || uiStore.shortcutsOpen || uiStore.actionMenu) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTextEntryFocused()) return;
+
+      const key = e.key;
+      const moveNext = key === 'ArrowDown' || key === 'j' || key === 'ArrowRight' || key === 'l';
+      const movePrev = key === 'ArrowUp' || key === 'k' || key === 'ArrowLeft' || key === 'h';
+      const moveFirst = key === 'Home';
+      const moveLast = key === 'End';
+      if (!moveNext && !movePrev && !moveFirst && !moveLast) return;
+
+      const controls = focusableControls();
+      if (controls.length === 0) return;
+
+      e.preventDefault();
+      const currentIdx = controls.indexOf(document.activeElement as HTMLElement);
+      let nextIdx = 0;
+      if (moveFirst) {
+        nextIdx = 0;
+      } else if (moveLast) {
+        nextIdx = controls.length - 1;
+      } else if (moveNext) {
+        nextIdx = currentIdx < 0 ? 0 : (currentIdx + 1) % controls.length;
+      } else {
+        nextIdx = currentIdx <= 0 ? controls.length - 1 : currentIdx - 1;
+      }
+      const target = controls[nextIdx];
+      target.focus();
+      target.scrollIntoView({ block: 'nearest' });
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   async function refreshAllLibraries() {
     await Promise.allSettled([
@@ -73,12 +133,33 @@
   }
 </script>
 
-<section class="flex h-full flex-col overflow-y-auto p-5">
+<section bind:this={sectionEl} class="flex h-full flex-col overflow-y-auto p-5">
   <h1 class="font-[var(--font-display)] text-[22px] font-bold tracking-[-0.02em] text-[var(--on-surface)]">
     {t('settings.title')}
   </h1>
 
   <div class="mt-5 grid max-w-[780px] gap-4">
+    <!-- Keyboard shortcuts guide -->
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
+      <div class="min-w-0 flex-1">
+        <h2 class="flex items-center gap-2 font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">
+          <Icon name="keyboard" size={14} class="text-[var(--accent)]" />
+          <span>{t('settings.shortcutsSection')}</span>
+        </h2>
+        <p class="mt-1 text-[12px] text-[var(--on-surface-muted)]">
+          {t('settings.shortcutsHint')}
+        </p>
+      </div>
+      <button
+        type="button"
+        onclick={() => uiStore.openShortcuts()}
+        class="flex shrink-0 items-center gap-2 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1.5 text-[12px] font-medium text-[var(--on-surface)] transition-colors hover:border-[var(--accent)]"
+      >
+        <span>{t('settings.openShortcuts')}</span>
+        <span class="limusc-kbd">?</span>
+      </button>
+    </div>
+
     <!-- Language -->
     <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
       <h2 class="font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">

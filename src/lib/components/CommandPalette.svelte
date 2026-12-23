@@ -11,6 +11,8 @@
 
   let dialogEl: HTMLDialogElement | undefined = $state();
   let inputEl: HTMLInputElement | undefined = $state();
+  let resultsEl: HTMLDivElement | undefined = $state();
+  let listEl: HTMLUListElement | undefined = $state();
   let query = $state('');
   let selectedIdx = $state(0);
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -19,7 +21,7 @@
     | { kind: 'album'; album: Album }
     | { kind: 'track'; track: Track }
     | { kind: 'playlist'; playlist: Playlist }
-    | { kind: 'action'; id: 'toggle-mini' | 'open-settings'; label: string; hint: string };
+    | { kind: 'action'; id: 'toggle-mini' | 'open-settings' | 'open-shortcuts'; label: string; hint: string };
 
   let items = $derived.by<PaletteItem[]>(() => {
     const out: PaletteItem[] = [];
@@ -53,6 +55,12 @@
       label: t('palette.openSettings'),
       hint: 'Ctrl+,',
     });
+    out.push({
+      kind: 'action',
+      id: 'open-shortcuts',
+      label: t('palette.openShortcuts'),
+      hint: '?',
+    });
     return out;
   });
 
@@ -61,6 +69,7 @@
     if (uiStore.commandPaletteOpen && !dialogEl.open) {
       query = '';
       selectedIdx = 0;
+      if (resultsEl) resultsEl.scrollTop = 0;
       dialogEl.showModal();
       queueMicrotask(() => inputEl?.focus());
     } else if (!uiStore.commandPaletteOpen && dialogEl.open) {
@@ -69,6 +78,10 @@
   });
 
   function onClose() {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
     if (dialogEl) dialogEl.returnValue = '';
     uiStore.closePalette();
   }
@@ -88,10 +101,17 @@
   function handleQueryInput(e: Event) {
     query = (e.currentTarget as HTMLInputElement).value;
     selectedIdx = 0;
+    if (resultsEl) resultsEl.scrollTop = 0;
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       void libraryStore.search(query);
     }, 180);
+  }
+
+  function selectByKeyboard(nextIdx: number) {
+    selectedIdx = nextIdx;
+    const itemEl = listEl?.children[nextIdx] as HTMLElement | undefined;
+    itemEl?.scrollIntoView({ block: 'nearest' });
   }
 
   function executeItem(item: PaletteItem) {
@@ -112,16 +132,25 @@
     } else if (item.id === 'open-settings') {
       uiStore.navigate('settings');
       uiStore.closePalette();
+    } else if (item.id === 'open-shortcuts') {
+      uiStore.openShortcuts();
     }
   }
 
   function handlePaletteKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      dialogEl?.close();
+      uiStore.closePalette();
+      return;
+    }
     if (e.key === 'ArrowDown' || (e.key === 'j' && (e.ctrlKey || document.activeElement !== inputEl))) {
       e.preventDefault();
-      selectedIdx = Math.min(items.length - 1, selectedIdx + 1);
+      selectByKeyboard(Math.min(items.length - 1, selectedIdx + 1));
     } else if (e.key === 'ArrowUp' || (e.key === 'k' && (e.ctrlKey || document.activeElement !== inputEl))) {
       e.preventDefault();
-      selectedIdx = Math.max(0, selectedIdx - 1);
+      selectByKeyboard(Math.max(0, selectedIdx - 1));
     } else if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       const target = items[selectedIdx];
@@ -179,13 +208,13 @@
     </button>
   </div>
 
-  <div class="max-h-[380px] overflow-y-auto p-2">
+  <div bind:this={resultsEl} class="max-h-[380px] overflow-y-auto p-2">
     <div class="flex items-center justify-between px-2 py-1 text-[11px] font-medium text-[var(--outline)] limusc-mono-nums">
       <span>{t('palette.matches')}</span>
       <span>{t('palette.results', { count: items.length })}</span>
     </div>
 
-    <ul class="flex flex-col gap-0.5">
+    <ul bind:this={listEl} class="flex flex-col gap-0.5">
       {#each items as item, idx (idx)}
         <li>
           <button
@@ -259,7 +288,11 @@
               <span class="shrink-0 text-[11px] text-[var(--secondary)]">{t('palette.playlist')}</span>
             {:else}
               <div class="flex min-w-0 items-center gap-2.5">
-                <Icon name={item.id === 'open-settings' ? 'settings' : 'refresh'} size={13} class="shrink-0 text-[var(--on-surface-muted)]" />
+                <Icon
+                  name={item.id === 'open-settings' ? 'settings' : item.id === 'open-shortcuts' ? 'keyboard' : 'refresh'}
+                  size={13}
+                  class="shrink-0 text-[var(--on-surface-muted)]"
+                />
                 <span class="truncate text-[12px] text-[var(--on-surface)]">{item.label}</span>
               </div>
               <span class="shrink-0 text-[10.5px] text-[var(--outline)] limusc-mono-nums">{item.hint}</span>
