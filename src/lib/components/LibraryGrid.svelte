@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { authStore } from '../stores/auth.svelte';
   import { downloadsStore } from '../stores/downloads.svelte';
   import { dragStore } from '../stores/drag.svelte';
@@ -23,6 +24,45 @@
   let playingAlbumKey = $derived(playbackStore.currentTrack?.albumRatingKey ?? null);
   let showLoading = $derived(Boolean(retry) && libraryStore.albumsLoading && albums.length === 0);
   let showError = $derived(Boolean(retry) && Boolean(libraryStore.albumsError) && albums.length === 0);
+
+  // Row-based windowing: only rows near the viewport are rendered.
+  const GAP = 14;
+  const OVERSCAN_ROWS = 3;
+  let scroller = $state<HTMLDivElement>();
+  let gridEl = $state<HTMLDivElement>();
+  let scrollTop = $state(0);
+  let viewportH = $state(800);
+  let viewportW = $state(1280);
+  let rowH = $state(300);
+
+  let columns = $derived(viewportW >= 1280 ? 5 : viewportW >= 768 ? 4 : viewportW >= 640 ? 3 : 2);
+  let totalRows = $derived(Math.ceil(albums.length / columns));
+  let firstRow = $derived(Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN_ROWS));
+  let lastRow = $derived(Math.min(totalRows, Math.ceil((scrollTop + viewportH) / rowH) + OVERSCAN_ROWS));
+  let startIdx = $derived(firstRow * columns);
+  let visibleAlbums = $derived(albums.slice(startIdx, lastRow * columns));
+  let padTop = $derived(firstRow * rowH);
+  let padBottom = $derived(Math.max(0, (totalRows - lastRow) * rowH));
+
+  function syncViewport() {
+    if (!scroller) return;
+    scrollTop = scroller.scrollTop;
+    viewportH = scroller.clientHeight;
+    viewportW = window.innerWidth;
+    const card = gridEl?.firstElementChild as HTMLElement | null;
+    if (card && card.offsetHeight > 0) rowH = card.offsetHeight + GAP;
+  }
+
+  onMount(() => {
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    return () => window.removeEventListener('resize', syncViewport);
+  });
+
+  $effect(() => {
+    void visibleAlbums;
+    queueMicrotask(syncViewport);
+  });
 
   function openAlbum(album: Album, idx: number) {
     uiStore.cursorIndex = idx;
@@ -99,7 +139,7 @@
     </div>
   </div>
 
-  <div class="flex-1 overflow-y-auto px-5 py-4">
+  <div bind:this={scroller} onscroll={syncViewport} class="flex-1 overflow-y-auto px-5 py-4">
     {#if showLoading}
       <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
         {#each Array(10) as _, i (i)}
@@ -132,14 +172,19 @@
         </p>
       </div>
     {:else}
-      <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
-        {#each albums as album, idx (album.ratingKey)}
+      <div
+        bind:this={gridEl}
+        class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5"
+        style:padding-top="{padTop}px"
+        style:padding-bottom="{padBottom}px"
+      >
+        {#each visibleAlbums as album, i (album.ratingKey)}
           <article
-            onmouseenter={() => (uiStore.cursorIndex = idx)}
-            class="limusc-draggable group relative flex flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {uiStore.cursorIndex === idx
+            onmouseenter={() => (uiStore.cursorIndex = (startIdx + i))}
+            class="limusc-draggable group relative flex flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {uiStore.cursorIndex === (startIdx + i)
               ? 'bg-[var(--surface)]'
               : 'border-[var(--outline-variant)] bg-[var(--surface-low)] hover:border-[var(--outline)] focus-within:border-[var(--outline)]'}"
-            style:border-color={uiStore.cursorIndex === idx ? 'var(--accent)' : undefined}
+            style:border-color={uiStore.cursorIndex === (startIdx + i) ? 'var(--accent)' : undefined}
           >
             <button
               type="button"
@@ -147,16 +192,16 @@
               onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'album', album })}
               onclick={() => {
                 if (dragStore.consumeRecentDrag()) return;
-                openAlbum(album, idx);
+                openAlbum(album, (startIdx + i));
               }}
               oncontextmenu={(e) => {
                 e.preventDefault();
-                uiStore.cursorIndex = idx;
+                uiStore.cursorIndex = (startIdx + i);
                 uiStore.openActionMenu({ kind: 'album', album, x: e.clientX, y: e.clientY });
               }}
               class="flex flex-1 cursor-pointer flex-col text-left"
             >
-              <div class="relative aspect-square w-full overflow-hidden rounded-[2px] bg-[var(--surface-high)]">
+              <div class="relative aspect-square w-full overflow-hidden rounded-[2px] limusc-skeleton">
                 {#if coverFor(album)}
                   <img
                     src={coverFor(album)}
@@ -164,11 +209,13 @@
                     width="240"
                     height="240"
                     loading="lazy"
+                    decoding="async"
                     draggable="false"
-                    class="h-full w-full object-cover"
+                    class="limusc-cover-img h-full w-full object-cover"
+                    onload={(e) => e.currentTarget.classList.add('is-loaded')}
                   />
-                {:else}
-                  <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
+                {:else if !album.thumbKey}
+                  <div class="flex h-full w-full items-center justify-center bg-[var(--surface-high)] text-[var(--outline)]">
                     <Icon name="disc" size={32} />
                   </div>
                 {/if}

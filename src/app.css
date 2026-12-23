@@ -247,3 +247,23 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* Cover placeholder: shimmer until the image loads */
+.limusc-skeleton {
+  background: linear-gradient(90deg, var(--surface-high) 25%, var(--surface-highest, var(--surface-low)) 50%, var(--surface-high) 75%);
+  background-size: 200% 100%;
+  animation: limusc-shimmer 1.4s linear infinite;
+}
+.limusc-cover-img {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+.limusc-cover-img.is-loaded {
+  opacity: 1;
+}
+@keyframes limusc-shimmer {
+  to { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .limusc-skeleton { animation: none; }
+}
