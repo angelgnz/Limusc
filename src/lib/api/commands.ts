@@ -1,0 +1,79 @@
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import type {
+  Album,
+  Artist,
+  ConnectionStatusEvent,
+  DiskUsageStats,
+  DownloadedTrackRecord,
+  PlaybackStateSnapshot,
+  Playlist,
+  PlexPinAuth,
+  PlexPinPollResult,
+  PlexServer,
+  PlexSession,
+  SearchResults,
+  SystemPalette,
+  Track,
+} from '../types';
+
+export function filePathToAssetUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (path.startsWith('asset:') || path.startsWith('http://asset.localhost') || path.startsWith('https://asset.localhost') || path.startsWith('data:')) {
+    return path;
+  }
+  return convertFileSrc(path);
+}
+
+// Auth
+export const plexStartPinAuth = () => invoke<PlexPinAuth>('plex_start_pin_auth');
+export const plexPollPinAuth = (pinId: number) => invoke<PlexPinPollResult>('plex_poll_pin_auth', { pinId });
+export const plexGetSession = () => invoke<PlexSession>('plex_get_session');
+export const plexDiscoverServers = () => invoke<PlexServer[]>('plex_discover_servers');
+export const plexSelectServer = (serverId: string) => invoke<PlexServer>('plex_select_server', { serverId });
+export const plexLogout = () => invoke<void>('plex_logout');
+
+// Library
+export const getAlbums = (artistRatingKey?: string) =>
+  invoke<Album[]>('get_albums', { artistRatingKey: artistRatingKey ?? null });
+export const getAlbumTracks = (albumRatingKey: string) =>
+  invoke<Track[]>('get_album_tracks', { albumRatingKey });
+export const getArtists = () => invoke<Artist[]>('get_artists');
+export const getPlaylists = () => invoke<Playlist[]>('get_playlists');
+export const getPlaylistTracks = (playlistRatingKey: string) =>
+  invoke<Track[]>('get_playlist_tracks', { playlistRatingKey });
+export const searchLibrary = (query: string) => invoke<SearchResults>('search_library', { query });
+export const getCoverPath = (thumbKey: string, size = 400) =>
+  invoke<string>('get_cover_path', { thumbKey, size });
+
+// Playback
+export const playTrack = (track: Track, queue?: Track[], startIndex?: number) =>
+  invoke<void>('play_track', { track, queue: queue ?? null, startIndex: startIndex ?? null });
+export const playAlbum = (albumRatingKey: string, startIndex = 0, shuffle = false) =>
+  invoke<void>('play_album', { albumRatingKey, startIndex, shuffle });
+export const enqueueTrack = (track: Track, playNext = false) =>
+  invoke<void>('enqueue_track', { track, playNext });
+export const togglePause = () => invoke<void>('toggle_pause');
+export const nextTrack = () => invoke<void>('next_track');
+export const prevTrack = () => invoke<void>('prev_track');
+export const seekTo = (positionSecs: number) => invoke<void>('seek', { positionSecs });
+export const setVolume = (volume: number) => invoke<void>('set_volume', { volume });
+export const jumpToQueueIndex = (index: number) => invoke<void>('jump_to_queue_index', { index });
+export const getPlaybackState = () => invoke<PlaybackStateSnapshot>('get_playback_state');
+
+// Downloads
+export const downloadTrack = (track: Track, album?: Album) =>
+  invoke<void>('download_track', { track, album: album ?? null });
+export const downloadAlbum = (album: Album) => invoke<number>('download_album', { album });
+export const removeDownload = (ratingKey: string, isAlbum = false) =>
+  invoke<number>('remove_download', { ratingKey, isAlbum });
+export const listDownloads = () => invoke<DownloadedTrackRecord[]>('list_downloads');
+export const listDownloadedAlbums = () => invoke<Album[]>('list_downloaded_albums');
+export const getDiskUsage = () => invoke<DiskUsageStats>('get_disk_usage');
+export const setOfflineMode = (offline: boolean) => invoke<ConnectionStatusEvent>('set_offline_mode', { offline });
+export const getOfflineMode = () => invoke<boolean>('get_offline_mode');
+
+// System theme & window
+export const loadSystemPalette = (path?: string) =>
+  invoke<SystemPalette>('load_system_palette', { path: path ?? null });
+export const setMiniPlayerMode = (enabled: boolean, alwaysOnTop = false) =>
+  invoke<void>('set_mini_player_mode', { enabled, alwaysOnTop });

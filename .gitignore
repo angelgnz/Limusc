@@ -1,0 +1,33 @@
+# Dependencies & build output (Frontend)
+node_modules/
+dist/
+.vite/
+*.local
+
+# Environment & secrets
+.env
+.env.*
+auth.json
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+**/*.rs.bk
+
+# SQLite & partial downloads
+*.db
+*.db-shm
+*.db-wal
+*.part
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+*~

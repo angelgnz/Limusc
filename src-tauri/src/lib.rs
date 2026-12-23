@@ -1,0 +1,97 @@
+pub mod audio_engine;
+pub mod commands;
+pub mod db;
+pub mod download_manager;
+pub mod error;
+pub mod models;
+pub mod mpris;
+pub mod plex_api;
+pub mod theme;
+
+use tauri::Manager;
+use tracing_subscriber::EnvFilter;
+
+use crate::audio_engine::AudioEngine;
+use crate::db::Database;
+use crate::download_manager::DownloadManager;
+use crate::plex_api::PlexClient;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub db: Database,
+    pub plex: PlexClient,
+    pub audio: AudioEngine,
+    pub downloads: DownloadManager,
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tono=debug")),
+        )
+        .try_init();
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let db = Database::open_default().expect("failed to initialize local SQLite database");
+            let plex = PlexClient::new(db.clone()).expect("failed to initialize PlexClient");
+
+            let (mpris_tx, mpris_rx) = tokio::sync::broadcast::channel(64);
+            let audio = AudioEngine::spawn(app.handle().clone(), db.clone(), plex.clone(), mpris_tx);
+            let downloads = DownloadManager::spawn(app.handle().clone(), db.clone(), plex.clone());
+
+            mpris::spawn_mpris_server(audio.clone(), mpris_rx);
+
+            app.manage(AppState {
+                db,
+                plex,
+                audio,
+                downloads,
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            // Auth & servers
+            commands::auth::plex_start_pin_auth,
+            commands::auth::plex_poll_pin_auth,
+            commands::auth::plex_get_session,
+            commands::auth::plex_discover_servers,
+            commands::auth::plex_select_server,
+            commands::auth::plex_logout,
+            // Library
+            commands::library::get_albums,
+            commands::library::get_album_tracks,
+            commands::library::get_artists,
+            commands::library::get_playlists,
+            commands::library::get_playlist_tracks,
+            commands::library::search_library,
+            commands::library::get_cover_path,
+            // Playback (100% Rust via libmpv)
+            commands::playback::play_track,
+            commands::playback::play_album,
+            commands::playback::enqueue_track,
+            commands::playback::toggle_pause,
+            commands::playback::next_track,
+            commands::playback::prev_track,
+            commands::playback::seek,
+            commands::playback::set_volume,
+            commands::playback::jump_to_queue_index,
+            commands::playback::get_playback_state,
+            // Downloads & Offline
+            commands::downloads::download_track,
+            commands::downloads::download_album,
+            commands::downloads::remove_download,
+            commands::downloads::list_downloads,
+            commands::downloads::list_downloaded_albums,
+            commands::downloads::get_disk_usage,
+            commands::downloads::set_offline_mode,
+            commands::downloads::get_offline_mode,
+            // System theme & window mode
+            commands::system::load_system_palette,
+            commands::system::set_mini_player_mode,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Tono Tauri application");
+}

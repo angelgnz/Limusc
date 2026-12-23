@@ -1,0 +1,382 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { subscribeTonoEvents } from './lib/api/events';
+  import AlbumDetail from './lib/components/AlbumDetail.svelte';
+  import AuthScreen from './lib/components/AuthScreen.svelte';
+  import CommandPalette from './lib/components/CommandPalette.svelte';
+  import Icon from './lib/components/Icon.svelte';
+  import LibraryGrid from './lib/components/LibraryGrid.svelte';
+  import MiniPlayer from './lib/components/MiniPlayer.svelte';
+  import PlayerBar from './lib/components/PlayerBar.svelte';
+  import QueuePanel from './lib/components/QueuePanel.svelte';
+  import SettingsView from './lib/components/SettingsView.svelte';
+  import Sidebar from './lib/components/Sidebar.svelte';
+  import TopBar from './lib/components/TopBar.svelte';
+  import { authStore } from './lib/stores/auth.svelte';
+  import { downloadsStore } from './lib/stores/downloads.svelte';
+  import { libraryStore } from './lib/stores/library.svelte';
+  import { playbackStore } from './lib/stores/playback.svelte';
+  import { themeStore } from './lib/stores/theme.svelte';
+  import { uiStore } from './lib/stores/ui.svelte';
+  import { formatBytes, formatSpecsDetail, formatTimeMs } from './lib/utils/format';
+
+  let showAuth = $derived(
+    !authStore.offlineOnly && (!authStore.isAuthenticated || !authStore.hasActiveServer),
+  );
+
+  // Chameleon color extraction whenever the active track's cover changes
+  $effect(() => {
+    const track = playbackStore.currentTrack;
+    if (!track || themeStore.mode !== 'cover') return;
+    const url = libraryStore.getCoverUrl(track.coverPath, track.thumbKey);
+    if (url) {
+      void themeStore.morphFromCover(url);
+    }
+  });
+
+  async function refreshInitialData() {
+    await Promise.allSettled([
+      libraryStore.loadAlbums(),
+      libraryStore.loadArtists(),
+      libraryStore.loadPlaylists(),
+      downloadsStore.refresh(),
+    ]);
+  }
+
+  function handleWindowResize() {
+    uiStore.autoCollapsedMini = window.innerWidth < 480;
+  }
+
+  function handleGlobalKeydown(e: KeyboardEvent) {
+    const target = e.target as HTMLElement | null;
+    const isTyping =
+      target?.tagName === 'INPUT' ||
+      target?.tagName === 'TEXTAREA' ||
+      target?.isContentEditable;
+
+    // Ctrl+K -> Command Palette
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (uiStore.commandPaletteOpen) uiStore.closePalette();
+      else uiStore.openPalette();
+      return;
+    }
+
+    // Ctrl+M -> Mini-Player toggle
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') {
+      e.preventDefault();
+      void uiStore.toggleMiniPlayer();
+      return;
+    }
+
+    if (uiStore.commandPaletteOpen || isTyping) return;
+
+    if (e.key === '/') {
+      e.preventDefault();
+      uiStore.openPalette();
+      return;
+    }
+
+    if (e.key === ' ') {
+      e.preventDefault();
+      void playbackStore.togglePause();
+      return;
+    }
+
+    if (e.key === 'j') {
+      e.preventDefault();
+      const maxLen =
+        uiStore.view === 'album-detail'
+          ? libraryStore.selectedAlbumTracks.length
+          : uiStore.view === 'downloads'
+            ? downloadsStore.albums.length
+            : libraryStore.albums.length;
+      if (maxLen > 0) {
+        uiStore.cursorIndex = Math.min(maxLen - 1, uiStore.cursorIndex + 1);
+      }
+      return;
+    }
+
+    if (e.key === 'k') {
+      e.preventDefault();
+      uiStore.cursorIndex = Math.max(0, uiStore.cursorIndex - 1);
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      if (uiStore.view === 'library' || uiStore.view === 'albums') {
+        const album = libraryStore.albums[uiStore.cursorIndex];
+        if (album) {
+          e.preventDefault();
+          void libraryStore.openAlbum(album);
+          uiStore.navigate('album-detail');
+        }
+      } else if (uiStore.view === 'album-detail') {
+        const track = libraryStore.selectedAlbumTracks[uiStore.cursorIndex];
+        if (track) {
+          e.preventDefault();
+          void playbackStore.playTrack(track, libraryStore.selectedAlbumTracks, uiStore.cursorIndex);
+        }
+      }
+      return;
+    }
+
+    if (e.key === 'd') {
+      if (uiStore.view === 'library' || uiStore.view === 'albums') {
+        const album = libraryStore.albums[uiStore.cursorIndex];
+        if (album) {
+          e.preventDefault();
+          if (album.isDownloaded) {
+            void downloadsStore.removeAlbum(album.ratingKey).then(() => libraryStore.loadAlbums());
+            uiStore.showToast(`Eliminado: ${album.title}`);
+          } else {
+            void downloadsStore.downloadAlbum(album);
+            uiStore.showToast(`Descarga encolada: ${album.title}`);
+          }
+        }
+      } else if (uiStore.view === 'album-detail') {
+        const track = libraryStore.selectedAlbumTracks[uiStore.cursorIndex];
+        if (track) {
+          e.preventDefault();
+          if (track.isLocal || downloadsStore.isLocalTrack(track.ratingKey)) {
+            void downloadsStore.removeTrack(track.ratingKey);
+            uiStore.showToast(`Copia local eliminada: ${track.title}`);
+          } else {
+            void downloadsStore.downloadTrack(track, libraryStore.selectedAlbum ?? undefined);
+            uiStore.showToast(`Descargando: ${track.title}`);
+          }
+        }
+      }
+      return;
+    }
+
+    if (e.key === 'Escape' && uiStore.view === 'album-detail') {
+      uiStore.navigate('library');
+    }
+  }
+
+  onMount(() => {
+    themeStore.applyToRoot();
+    handleWindowResize();
+    window.addEventListener('resize', handleWindowResize);
+    window.addEventListener('keydown', handleGlobalKeydown);
+
+    let unlisten: (() => void) | undefined;
+
+    (async () => {
+      unlisten = await subscribeTonoEvents({
+        onPlaybackState: (s) => playbackStore.applyState(s),
+        onPlaybackProgress: (p) => playbackStore.applyProgress(p),
+        onTrackChanged: (ev) => playbackStore.applyTrackChanged(ev),
+        onPlaybackError: (msg) => {
+          playbackStore.setError(msg);
+          uiStore.showToast(msg, 4500);
+        },
+        onDownloadProgress: (ev) => downloadsStore.applyProgress(ev),
+        onConnectionStatus: (ev) => authStore.applyConnectionStatus(ev),
+      });
+
+      await authStore.loadSession();
+      await playbackStore.sync();
+      await downloadsStore.refresh();
+
+      if (authStore.offlineOnly || (authStore.isAuthenticated && authStore.hasActiveServer)) {
+        await refreshInitialData();
+      }
+    })();
+
+    return () => {
+      window.removeEventListener('resize', handleWindowResize);
+      window.removeEventListener('keydown', handleGlobalKeydown);
+      unlisten?.();
+    };
+  });
+</script>
+
+{#if uiStore.isCompact}
+  <MiniPlayer />
+{:else if showAuth}
+  <AuthScreen onReady={() => void refreshInitialData()} />
+{:else}
+  <div class="flex h-full flex-col overflow-hidden bg-[var(--bg)]">
+    <TopBar />
+
+    <div class="flex min-h-0 flex-1 overflow-hidden">
+      <Sidebar />
+
+      <main class="min-w-0 flex-1 overflow-hidden">
+        {#if uiStore.view === 'library' || uiStore.view === 'albums'}
+          <LibraryGrid albums={libraryStore.albums} />
+        {:else if uiStore.view === 'downloads'}
+          <LibraryGrid
+            albums={downloadsStore.albums}
+            heading="Descargas locales"
+            subtitle={`${downloadsStore.diskUsage.trackCount} pistas · ${formatBytes(downloadsStore.diskUsage.audioBytes)} en disco`}
+          />
+        {:else if uiStore.view === 'album-detail' && libraryStore.selectedAlbum}
+          <AlbumDetail album={libraryStore.selectedAlbum} tracks={libraryStore.selectedAlbumTracks} />
+        {:else if uiStore.view === 'artists'}
+          <section class="flex h-full flex-col overflow-hidden">
+            <div class="border-b border-[var(--outline-variant)] px-5 py-3.5">
+              <h1 class="font-[var(--font-display)] text-[22px] font-bold text-[var(--on-surface)]">
+                Artistas
+              </h1>
+            </div>
+            <div class="flex-1 overflow-y-auto p-5">
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {#each libraryStore.artists as artist (artist.ratingKey)}
+                  <button
+                    type="button"
+                    onclick={() => {
+                      void libraryStore.loadAlbums(artist.ratingKey);
+                      uiStore.navigate('library');
+                    }}
+                    class="flex items-center justify-between rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-3 py-2.5 text-left hover:border-[var(--accent)]"
+                  >
+                    <span class="truncate text-[13px] font-medium text-[var(--on-surface)]">
+                      {artist.title}
+                    </span>
+                    <span class="text-[11px] text-[var(--on-surface-muted)] tono-mono-nums">
+                      {artist.albumCount ?? '—'}
+                    </span>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          </section>
+        {:else if uiStore.view === 'playlists'}
+          <section class="flex h-full flex-col overflow-hidden">
+            <div class="border-b border-[var(--outline-variant)] px-5 py-3.5">
+              <h1 class="font-[var(--font-display)] text-[22px] font-bold text-[var(--on-surface)]">
+                Playlists
+              </h1>
+            </div>
+            <div class="flex-1 overflow-y-auto p-5">
+              {#if libraryStore.playlists.length === 0}
+                <p class="text-[13px] text-[var(--on-surface-muted)]">
+                  No hay playlists disponibles en el estado actual.
+                </p>
+              {:else}
+                <div class="flex flex-col gap-1.5">
+                  {#each libraryStore.playlists as pl (pl.ratingKey)}
+                    <button
+                      type="button"
+                      onclick={() => {
+                        void libraryStore.openPlaylist(pl);
+                        uiStore.navigate('playlist-detail');
+                      }}
+                      class="flex items-center justify-between rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-3.5 py-2.5 text-left hover:border-[var(--accent)]"
+                    >
+                      <span class="font-medium text-[var(--on-surface)]">{pl.title}</span>
+                      <span class="text-[11.5px] text-[var(--on-surface-muted)] tono-mono-nums">
+                        {pl.leafCount} pistas · {formatTimeMs(pl.durationMs)}
+                      </span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          </section>
+        {:else if uiStore.view === 'playlist-detail' && libraryStore.selectedPlaylist}
+          <section class="flex h-full flex-col overflow-hidden">
+            <div class="flex items-center justify-between border-b border-[var(--outline-variant)] px-5 py-3.5">
+              <div class="flex items-center gap-3">
+                <button
+                  type="button"
+                  onclick={() => uiStore.navigate('playlists')}
+                  class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-1.5 text-[var(--on-surface-muted)]"
+                >
+                  <Icon name="arrow-left" size={14} />
+                </button>
+                <h1 class="font-[var(--font-display)] text-[20px] font-bold text-[var(--on-surface)]">
+                  {libraryStore.selectedPlaylist.title}
+                </h1>
+              </div>
+              <button
+                type="button"
+                onclick={() => {
+                  const first = libraryStore.selectedPlaylistTracks[0];
+                  if (first) void playbackStore.playTrack(first, libraryStore.selectedPlaylistTracks, 0);
+                }}
+                class="flex items-center gap-2 rounded-[4px] px-3 py-1.5 text-[12px] font-semibold"
+                style:background-color="var(--accent)"
+                style:color="var(--accent-on)"
+              >
+                <Icon name="play" size={12} /> Reproducir
+              </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4">
+              {#each libraryStore.selectedPlaylistTracks as track, idx (track.ratingKey + '-' + idx)}
+                <button
+                  type="button"
+                  onclick={() => playbackStore.playTrack(track, libraryStore.selectedPlaylistTracks, idx)}
+                  class="flex w-full items-center justify-between border-b border-[var(--outline-variant)]/50 px-2 py-2 text-left hover:bg-[var(--surface-low)]"
+                >
+                  <div class="min-w-0">
+                    <div class="truncate text-[13px] font-medium text-[var(--on-surface)]">{track.title}</div>
+                    <div class="truncate text-[11px] text-[var(--on-surface-muted)]">
+                      {track.artistName} · {track.albumTitle}
+                    </div>
+                  </div>
+                  <span class="shrink-0 text-[11px] text-[var(--on-surface-muted)] tono-mono-nums">
+                    {formatTimeMs(track.durationMs)}
+                  </span>
+                </button>
+              {/each}
+            </div>
+          </section>
+        {:else if uiStore.view === 'now-playing'}
+          {@const current = playbackStore.currentTrack}
+          {@const cover = current ? libraryStore.getCoverUrl(current.coverPath, current.thumbKey) : null}
+          <section
+            class="flex h-full flex-col items-center justify-center p-8 text-center tono-morph"
+            style:background="var(--bg-tint)"
+          >
+            {#if current}
+              <div class="h-64 w-64 overflow-hidden rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-high)]">
+                {#if cover}
+                  <img src={cover} alt={current.albumTitle} class="h-full w-full object-cover" />
+                {:else}
+                  <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
+                    <Icon name="disc" size={56} />
+                  </div>
+                {/if}
+              </div>
+              <h1 class="mt-5 font-[var(--font-display)] text-[26px] font-bold text-[var(--on-surface)]">
+                {current.title}
+              </h1>
+              <div class="mt-1 text-[14px] text-[var(--on-surface-muted)]">
+                {current.artistName} · {current.albumTitle}
+              </div>
+              <div class="mt-3 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1 text-[11.5px] tono-mono-nums" style:color="var(--accent)">
+                {formatSpecsDetail(current.specs)} · {playbackStore.snapshot.currentSource === 'local' ? 'Archivo Local' : 'Direct Play'} · Gapless
+              </div>
+            {:else}
+              <Icon name="disc" size={44} class="text-[var(--outline)]" />
+              <p class="mt-3 text-[14px] text-[var(--on-surface-muted)]">
+                Selecciona un álbum o usa <span class="tono-kbd">Ctrl+K</span> para reproducir.
+              </p>
+            {/if}
+          </section>
+        {:else if uiStore.view === 'settings'}
+          <SettingsView />
+        {/if}
+      </main>
+
+      <QueuePanel />
+    </div>
+
+    <PlayerBar />
+  </div>
+{/if}
+
+<CommandPalette />
+
+{#if uiStore.toast}
+  <div
+    role="status"
+    class="fixed right-4 bottom-20 z-50 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-high)] px-3 py-2 text-[12px] text-[var(--on-surface)]"
+  >
+    {uiStore.toast}
+  </div>
+{/if}

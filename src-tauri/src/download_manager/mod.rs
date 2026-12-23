@@ -1,0 +1,322 @@
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use futures_util::StreamExt;
+use tauri::{AppHandle, Emitter};
+use tokio::io::AsyncWriteExt;
+use tokio::sync::{mpsc, Semaphore};
+use tracing::{debug, error, info};
+
+use crate::db::Database;
+use crate::error::{AppError, AppResult};
+use crate::models::{Album, DownloadProgressEvent, DownloadStatus, DownloadedTrackRecord, Track};
+use crate::plex_api::PlexClient;
+
+const MAX_CONCURRENT_DOWNLOADS: usize = 2;
+
+#[derive(Debug)]
+struct DownloadJob {
+    track: Track,
+    album_meta: Option<Album>,
+}
+
+#[derive(Clone)]
+pub struct DownloadManager {
+    tx: mpsc::UnboundedSender<DownloadJob>,
+    db: Database,
+    plex: PlexClient,
+    app: AppHandle,
+}
+
+impl DownloadManager {
+    pub fn spawn(app: AppHandle, db: Database, plex: PlexClient) -> Self {
+        let (tx, mut rx) = mpsc::unbounded_channel::<DownloadJob>();
+        let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_DOWNLOADS));
+
+        let mgr = Self {
+            tx,
+            db: db.clone(),
+            plex: plex.clone(),
+            app: app.clone(),
+        };
+
+        tauri::async_runtime::spawn(async move {
+            while let Some(job) = rx.recv().await {
+                let permit = semaphore.clone().acquire_owned().await;
+                let Ok(permit) = permit else { break };
+                let app_c = app.clone();
+                let db_c = db.clone();
+                let plex_c = plex.clone();
+
+                tauri::async_runtime::spawn(async move {
+                    let _permit = permit;
+                    if let Err(err) = execute_download(&app_c, &db_c, &plex_c, &job).await {
+                        error!("Download failed for {}: {err}", job.track.title);
+                        let _ = app_c.emit(
+                            "download:progress",
+                            DownloadProgressEvent {
+                                rating_key: job.track.rating_key.clone(),
+                                album_rating_key: job.track.album_rating_key.clone(),
+                                title: job.track.title.clone(),
+                                status: DownloadStatus::Failed,
+                                bytes_downloaded: 0,
+                                total_bytes: job.track.file_size_bytes.unwrap_or(0),
+                                percent: 0.0,
+                                error: Some(err.to_string()),
+                            },
+                        );
+                    }
+                });
+            }
+        });
+
+        mgr
+    }
+
+    pub fn enqueue_track(&self, track: Track, album_meta: Option<Album>) -> AppResult<()> {
+        let _ = self.app.emit(
+            "download:progress",
+            DownloadProgressEvent {
+                rating_key: track.rating_key.clone(),
+                album_rating_key: track.album_rating_key.clone(),
+                title: track.title.clone(),
+                status: DownloadStatus::Queued,
+                bytes_downloaded: 0,
+                total_bytes: track.file_size_bytes.unwrap_or(0),
+                percent: 0.0,
+                error: None,
+            },
+        );
+        self.tx
+            .send(DownloadJob { track, album_meta })
+            .map_err(|_| AppError::Download("Cola de descargas cerrada".into()))
+    }
+
+    pub fn enqueue_album(&self, album: Album, tracks: Vec<Track>) -> AppResult<usize> {
+        let count = tracks.len();
+        for track in tracks {
+            self.enqueue_track(track, Some(album.clone()))?;
+        }
+        Ok(count)
+    }
+
+    /// Lightweight disk cache for cover thumbnails only (never audio).
+    pub async fn get_or_fetch_cover(&self, thumb_key: &str, size: u32) -> AppResult<String> {
+        if let Some(existing) = self.db.get_cached_cover(thumb_key)? {
+            return Ok(existing);
+        }
+        fetch_and_cache_cover(&self.db, &self.plex, thumb_key, size).await
+    }
+}
+
+fn sanitize_segment(input: &str) -> String {
+    let out: String = input
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if out.is_empty() {
+        "item".to_string()
+    } else {
+        out
+    }
+}
+
+fn hash_key(key: &str) -> String {
+    let mut hasher = DefaultHasher::new();
+    key.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+fn now_unix() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+async fn fetch_and_cache_cover(
+    db: &Database,
+    plex: &PlexClient,
+    thumb_key: &str,
+    size: u32,
+) -> AppResult<String> {
+    let url = plex.build_thumb_url(thumb_key, size).await?;
+    let resp = plex.http().get(&url).send().await?;
+    if !resp.status().is_success() {
+        return Err(AppError::Download(format!(
+            "No se pudo descargar carátula ({})",
+            resp.status()
+        )));
+    }
+    let bytes = resp.bytes().await?;
+    let file_name = format!("{}_{size}.jpg", hash_key(thumb_key));
+    let dest: PathBuf = db.covers_dir().join(file_name);
+    tokio::fs::write(&dest, &bytes).await?;
+    let dest_str = dest.to_string_lossy().into_owned();
+    db.upsert_cached_cover(thumb_key, &dest_str, bytes.len() as u64)?;
+    Ok(dest_str)
+}
+
+async fn execute_download(
+    app: &AppHandle,
+    db: &Database,
+    plex: &PlexClient,
+    job: &DownloadJob,
+) -> AppResult<()> {
+    let track = &job.track;
+    if track.part_key.is_empty() {
+        return Err(AppError::Download("La pista no contiene Part.key".into()));
+    }
+
+    let url = plex.build_direct_play_url(&track.part_key).await?;
+    let resp = plex.http().get(&url).send().await?;
+    if !resp.status().is_success() {
+        return Err(AppError::Download(format!(
+            "Plex respondió {} al descargar {}",
+            resp.status(),
+            track.title
+        )));
+    }
+
+    let total_bytes = resp
+        .content_length()
+        .or(track.file_size_bytes)
+        .unwrap_or(0);
+
+    let ext = track
+        .specs
+        .container
+        .as_deref()
+        .or_else(|| {
+            Path::new(&track.part_key)
+                .extension()
+                .and_then(|e| e.to_str())
+        })
+        .unwrap_or("flac");
+
+    let artist_dir = sanitize_segment(track.artist_rating_key.as_deref().unwrap_or("artist"));
+    let album_dir = sanitize_segment(track.album_rating_key.as_deref().unwrap_or("album"));
+    let target_dir = db.downloads_dir().join(artist_dir).join(album_dir);
+    tokio::fs::create_dir_all(&target_dir).await?;
+
+    let final_path = target_dir.join(format!("{}.{}", sanitize_segment(&track.rating_key), ext));
+    let part_path = target_dir.join(format!("{}.{}.part", sanitize_segment(&track.rating_key), ext));
+
+    let mut file = tokio::fs::File::create(&part_path).await?;
+    let mut stream = resp.bytes_stream();
+    let mut downloaded: u64 = 0;
+    let mut last_emit = Instant::now() - Duration::from_secs(1);
+
+    while let Some(chunk_res) = stream.next().await {
+        let chunk = chunk_res.map_err(|e| AppError::Download(e.to_string()))?;
+        file.write_all(&chunk).await?;
+        downloaded += chunk.len() as u64;
+
+        let now = Instant::now();
+        if now.duration_since(last_emit) >= Duration::from_millis(150) {
+            last_emit = now;
+            let percent = if total_bytes > 0 {
+                (downloaded as f32 / total_bytes as f32 * 100.0).min(99.9)
+            } else {
+                0.0
+            };
+            let _ = app.emit(
+                "download:progress",
+                DownloadProgressEvent {
+                    rating_key: track.rating_key.clone(),
+                    album_rating_key: track.album_rating_key.clone(),
+                    title: track.title.clone(),
+                    status: DownloadStatus::Downloading,
+                    bytes_downloaded: downloaded,
+                    total_bytes,
+                    percent,
+                    error: None,
+                },
+            );
+        }
+    }
+
+    file.flush().await?;
+    drop(file);
+    tokio::fs::rename(&part_path, &final_path).await?;
+
+    let cover_path = if let Some(ref thumb) = track.thumb_key.as_ref().or_else(|| {
+        job.album_meta.as_ref().and_then(|a| a.thumb_key.as_ref())
+    }) {
+        match fetch_and_cache_cover(db, plex, thumb, 512).await {
+            Ok(p) => Some(p),
+            Err(err) => {
+                debug!("Cover fetch skipped during download: {err}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    let record = DownloadedTrackRecord {
+        rating_key: track.rating_key.clone(),
+        album_rating_key: track.album_rating_key.clone(),
+        artist_rating_key: track.artist_rating_key.clone(),
+        title: track.title.clone(),
+        artist_name: track.artist_name.clone(),
+        album_title: track.album_title.clone(),
+        track_index: track.track_index,
+        disc_index: track.disc_index,
+        duration_ms: track.duration_ms,
+        codec: track.specs.codec.clone(),
+        bitrate_kbps: track.specs.bitrate_kbps,
+        bit_depth: track.specs.bit_depth,
+        sample_rate_hz: track.specs.sample_rate_hz,
+        channels: track.specs.channels,
+        container: track.specs.container.clone(),
+        part_key: track.part_key.clone(),
+        local_path: final_path.to_string_lossy().into_owned(),
+        file_size_bytes: downloaded,
+        cover_path: cover_path.clone(),
+        downloaded_at: now_unix(),
+    };
+    db.upsert_downloaded_track(&record)?;
+
+    if let (Some(ref album_key), Some(ref album)) = (&track.album_rating_key, &job.album_meta) {
+        let _ = db.refresh_downloaded_album_summary(
+            album_key,
+            album.artist_rating_key.as_deref(),
+            &album.artist_name,
+            &album.title,
+            album.year,
+            album.thumb_key.as_deref(),
+            cover_path.as_deref(),
+            Some(album.leaf_count),
+        );
+    }
+
+    info!(
+        "Downloaded {} ({} bytes) -> {}",
+        track.title, downloaded, record.local_path
+    );
+    let _ = app.emit(
+        "download:progress",
+        DownloadProgressEvent {
+            rating_key: track.rating_key.clone(),
+            album_rating_key: track.album_rating_key.clone(),
+            title: track.title.clone(),
+            status: DownloadStatus::Completed,
+            bytes_downloaded: downloaded,
+            total_bytes: downloaded.max(total_bytes),
+            percent: 100.0,
+            error: None,
+        },
+    );
+
+    Ok(())
+}

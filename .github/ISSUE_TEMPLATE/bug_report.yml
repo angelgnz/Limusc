@@ -1,0 +1,46 @@
+name: Reporte de error
+description: Reportar un fallo en Tono (audio, Plex, descargas o UI)
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Descripción del problema
+      description: Qué ocurrió y qué esperabas que sucediera.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. Abrir álbum ...
+        2. Presionar ...
+    validations:
+      required: true
+
+  - type: input
+    id: distro
+    attributes:
+      label: Distribución Linux
+      placeholder: CachyOS / Arch / Fedora / Ubuntu
+
+  - type: input
+    id: wm
+    attributes:
+      label: Window Manager / Desktop Environment
+      placeholder: Hyprland / Sway / i3 / GNOME / KDE
+
+  - type: input
+    id: audio_env
+    attributes:
+      label: Versión de mpv / PipeWire
+      placeholder: mpv 0.42.0 / PipeWire 1.6.x
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs relevantes
+      render: shell
