@@ -18,7 +18,7 @@ pub async fn download_album(
     state: State<'_, AppState>,
     album: Album,
 ) -> AppResult<usize> {
-    let tracks = state.plex.get_album_tracks(&album.rating_key).await?;
+    let tracks = state.hub.get_album_tracks(&album.rating_key).await?;
     state.downloads.enqueue_album(album, tracks)
 }
 
@@ -42,7 +42,7 @@ pub async fn download_playlist(
     state: State<'_, AppState>,
     playlist_rating_key: String,
 ) -> AppResult<usize> {
-    let tracks = state.plex.get_playlist_tracks(&playlist_rating_key).await?;
+    let tracks = state.hub.get_playlist_tracks(&playlist_rating_key).await?;
     let count = tracks.len();
     for track in tracks {
         state.downloads.enqueue_track(track, None)?;
@@ -55,7 +55,7 @@ pub async fn remove_playlist_downloads(
     state: State<'_, AppState>,
     playlist_rating_key: String,
 ) -> AppResult<u64> {
-    let tracks = state.plex.get_playlist_tracks(&playlist_rating_key).await?;
+    let tracks = state.hub.get_playlist_tracks(&playlist_rating_key).await?;
     let mut removed = 0u64;
     for track in tracks {
         if state.db.delete_downloaded_track(&track.rating_key)?.is_some() {
@@ -86,12 +86,12 @@ pub async fn set_offline_mode(
     state: State<'_, AppState>,
     offline: bool,
 ) -> AppResult<ConnectionStatusEvent> {
-    let status = state.plex.set_offline_only(offline).await?;
+    let status = state.hub.set_offline_only(offline).await?;
     let _ = app.emit("plex:connection-status", &status);
     Ok(status)
 }
 
 #[tauri::command]
 pub async fn get_offline_mode(state: State<'_, AppState>) -> AppResult<bool> {
-    Ok(state.plex.is_offline_only().await)
+    Ok(state.hub.is_offline_only().await)
 }

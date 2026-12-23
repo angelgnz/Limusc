@@ -27,7 +27,10 @@ impl PlexClient {
             urlencoding::encode(&token),
         );
 
-        let res = self.http().get(&url).send().await;
+        let res = self
+            .apply_plex_headers(self.http().get(&url), Some(&token))
+            .send()
+            .await;
         match res {
             Ok(r) if !r.status().is_success() => {
                 debug!("Plex timeline returned status {}", r.status());

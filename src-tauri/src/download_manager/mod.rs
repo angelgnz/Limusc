@@ -13,7 +13,7 @@ use tracing::{debug, error, info};
 use crate::db::Database;
 use crate::error::{AppError, AppResult};
 use crate::models::{Album, DownloadProgressEvent, DownloadStatus, DownloadedTrackRecord, Track};
-use crate::plex_api::PlexClient;
+use crate::providers::MediaHub;
 
 const MAX_CONCURRENT_DOWNLOADS: usize = 2;
 
@@ -27,19 +27,19 @@ struct DownloadJob {
 pub struct DownloadManager {
     tx: mpsc::UnboundedSender<DownloadJob>,
     db: Database,
-    plex: PlexClient,
+    hub: MediaHub,
     app: AppHandle,
 }
 
 impl DownloadManager {
-    pub fn spawn(app: AppHandle, db: Database, plex: PlexClient) -> Self {
+    pub fn spawn(app: AppHandle, db: Database, hub: MediaHub) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<DownloadJob>();
         let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_DOWNLOADS));
 
         let mgr = Self {
             tx,
             db: db.clone(),
-            plex: plex.clone(),
+            hub: hub.clone(),
             app: app.clone(),
         };
 
@@ -49,11 +49,11 @@ impl DownloadManager {
                 let Ok(permit) = permit else { break };
                 let app_c = app.clone();
                 let db_c = db.clone();
-                let plex_c = plex.clone();
+                let hub_c = hub.clone();
 
                 tauri::async_runtime::spawn(async move {
                     let _permit = permit;
-                    if let Err(err) = execute_download(&app_c, &db_c, &plex_c, &job).await {
+                    if let Err(err) = execute_download(&app_c, &db_c, &hub_c, &job).await {
                         error!("Download failed for {}: {err}", job.track.title);
                         let _ = app_c.emit(
                             "download:progress",
@@ -108,7 +108,7 @@ impl DownloadManager {
         if let Some(existing) = self.db.get_cached_cover(thumb_key)? {
             return Ok(existing);
         }
-        fetch_and_cache_cover(&self.db, &self.plex, thumb_key, size).await
+        fetch_and_cache_cover(&self.db, &self.hub, thumb_key, size).await
     }
 }
 
@@ -145,12 +145,12 @@ fn now_unix() -> i64 {
 
 async fn fetch_and_cache_cover(
     db: &Database,
-    plex: &PlexClient,
+    hub: &MediaHub,
     thumb_key: &str,
     size: u32,
 ) -> AppResult<String> {
-    let url = plex.build_thumb_url(thumb_key, size).await?;
-    let resp = plex.http().get(&url).send().await?;
+    let url = hub.build_thumb_url(thumb_key, size).await?;
+    let resp = hub.plex.http().get(&url).send().await?;
     if !resp.status().is_success() {
         return Err(AppError::Download(format!(
             "No se pudo descargar carátula ({})",
@@ -169,19 +169,15 @@ async fn fetch_and_cache_cover(
 async fn execute_download(
     app: &AppHandle,
     db: &Database,
-    plex: &PlexClient,
+    hub: &MediaHub,
     job: &DownloadJob,
 ) -> AppResult<()> {
     let track = &job.track;
-    if track.part_key.is_empty() {
-        return Err(AppError::Download("La pista no contiene Part.key".into()));
-    }
-
-    let url = plex.build_direct_play_url(&track.part_key).await?;
-    let resp = plex.http().get(&url).send().await?;
+    let url = hub.build_direct_play_url(track).await?;
+    let resp = hub.plex.http().get(&url).send().await?;
     if !resp.status().is_success() {
         return Err(AppError::Download(format!(
-            "Plex respondió {} al descargar {}",
+            "Servidor respondió {} al descargar {}",
             resp.status(),
             track.title
         )));
@@ -203,9 +199,10 @@ async fn execute_download(
         })
         .unwrap_or("flac");
 
+    let provider_dir = track.provider.as_str();
     let artist_dir = sanitize_segment(track.artist_rating_key.as_deref().unwrap_or("artist"));
     let album_dir = sanitize_segment(track.album_rating_key.as_deref().unwrap_or("album"));
-    let target_dir = db.downloads_dir().join(artist_dir).join(album_dir);
+    let target_dir = db.downloads_dir().join(provider_dir).join(artist_dir).join(album_dir);
     tokio::fs::create_dir_all(&target_dir).await?;
 
     let final_path = target_dir.join(format!("{}.{}", sanitize_segment(&track.rating_key), ext));
@@ -252,7 +249,7 @@ async fn execute_download(
     let cover_path = if let Some(ref thumb) = track.thumb_key.as_ref().or_else(|| {
         job.album_meta.as_ref().and_then(|a| a.thumb_key.as_ref())
     }) {
-        match fetch_and_cache_cover(db, plex, thumb, 512).await {
+        match fetch_and_cache_cover(db, hub, thumb, 512).await {
             Ok(p) => Some(p),
             Err(err) => {
                 debug!("Cover fetch skipped during download: {err}");
@@ -264,6 +261,7 @@ async fn execute_download(
     };
 
     let record = DownloadedTrackRecord {
+        provider: track.provider,
         rating_key: track.rating_key.clone(),
         album_rating_key: track.album_rating_key.clone(),
         artist_rating_key: track.artist_rating_key.clone(),
@@ -289,6 +287,7 @@ async fn execute_download(
 
     if let (Some(ref album_key), Some(ref album)) = (&track.album_rating_key, &job.album_meta) {
         let _ = db.refresh_downloaded_album_summary(
+            album.provider,
             album_key,
             album.artist_rating_key.as_deref(),
             &album.artist_name,

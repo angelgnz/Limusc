@@ -81,7 +81,7 @@
 
       <div class="flex min-w-0 flex-1 flex-col gap-2">
         <div class="text-[11px] font-medium tracking-[0.06em] text-[var(--on-surface-muted)] uppercase limusc-mono-nums">
-          Álbum · {album.year ?? '—'} · {tracks.length} pistas · {formatAlbumDuration(tracks)}
+          Álbum · {album.provider === 'jellyfin' ? 'Jellyfin' : 'Plex'} · {album.year ?? '—'} · {tracks.length} pistas · {formatAlbumDuration(tracks)}
         </div>
         <h1 class="truncate font-[var(--font-display)] text-[28px] font-bold tracking-[-0.025em] text-[var(--on-surface)]">
           {album.title}

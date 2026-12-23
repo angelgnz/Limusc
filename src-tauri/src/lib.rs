@@ -3,9 +3,11 @@ pub mod commands;
 pub mod db;
 pub mod download_manager;
 pub mod error;
+pub mod jellyfin_api;
 pub mod models;
 pub mod mpris;
 pub mod plex_api;
+pub mod providers;
 pub mod theme;
 
 use tauri::Manager;
@@ -14,12 +16,14 @@ use tracing_subscriber::EnvFilter;
 use crate::audio_engine::AudioEngine;
 use crate::db::Database;
 use crate::download_manager::DownloadManager;
+use crate::jellyfin_api::JellyfinClient;
 use crate::plex_api::PlexClient;
+use crate::providers::MediaHub;
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: Database,
-    pub plex: PlexClient,
+    pub hub: MediaHub,
     pub audio: AudioEngine,
     pub downloads: DownloadManager,
 }
@@ -42,29 +46,38 @@ pub fn run() {
         .setup(|app| {
             let db = Database::open_default().expect("failed to initialize local SQLite database");
             let plex = PlexClient::new(db.clone()).expect("failed to initialize PlexClient");
+            let jellyfin =
+                JellyfinClient::new(db.clone()).expect("failed to initialize JellyfinClient");
+            let hub = MediaHub::new(plex, jellyfin, db.clone());
 
             let (mpris_tx, mpris_rx) = tokio::sync::broadcast::channel(64);
-            let audio = AudioEngine::spawn(app.handle().clone(), db.clone(), plex.clone(), mpris_tx);
-            let downloads = DownloadManager::spawn(app.handle().clone(), db.clone(), plex.clone());
+            let audio = AudioEngine::spawn(app.handle().clone(), db.clone(), hub.clone(), mpris_tx);
+            let downloads = DownloadManager::spawn(app.handle().clone(), db.clone(), hub.clone());
 
             mpris::spawn_mpris_server(audio.clone(), mpris_rx);
 
             app.manage(AppState {
                 db,
-                plex,
+                hub,
                 audio,
                 downloads,
             });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            // Auth & servers
+            // Auth & servers (Plex + Jellyfin)
             commands::auth::plex_start_pin_auth,
             commands::auth::plex_poll_pin_auth,
             commands::auth::plex_get_session,
             commands::auth::plex_discover_servers,
             commands::auth::plex_select_server,
             commands::auth::plex_logout,
+            commands::auth::jellyfin_probe_server,
+            commands::auth::jellyfin_login_password,
+            commands::auth::jellyfin_start_quick_connect,
+            commands::auth::jellyfin_poll_quick_connect,
+            commands::auth::jellyfin_get_session,
+            commands::auth::jellyfin_logout,
             // Library
             commands::library::get_albums,
             commands::library::get_album_tracks,

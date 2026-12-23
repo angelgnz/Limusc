@@ -124,7 +124,7 @@
                     <span class="truncate">{item.track.artistName}</span>
                     <span>·</span>
                     <span class={item.source === 'local' ? 'text-[var(--secondary)]' : 'text-[var(--outline)]'}>
-                      {item.source === 'local' ? 'Local' : 'Direct'}
+                      {item.source === 'local' ? 'Local' : item.track.provider === 'jellyfin' ? 'JF' : 'PX'}
                     </span>
                   </div>
                 </button>

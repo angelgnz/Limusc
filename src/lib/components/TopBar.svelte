@@ -18,9 +18,11 @@
 
   let syncText = $derived.by(() => {
     if (authStore.offlineOnly) return 'Offline Only';
-    if (authStore.connectionStatus.connected) {
-      return authStore.connectionStatus.isLocal ? 'Connected (Local)' : authStore.connectionStatus.isRelay ? 'Connected (Relay)' : 'Connected';
-    }
+    const p = authStore.connectionStatus.plexConnected;
+    const j = authStore.connectionStatus.jellyfinConnected;
+    if (p && j) return 'Plex + Jellyfin';
+    if (p) return authStore.connectionStatus.isLocal ? 'Plex (Local)' : 'Plex';
+    if (j) return 'Jellyfin';
     return 'Disconnected';
   });
 </script>

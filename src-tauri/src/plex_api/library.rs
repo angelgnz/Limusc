@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
 use crate::error::{AppError, AppResult};
-use crate::models::{Album, Artist, AudioSpecs, MusicSection, Playlist, SearchResults, Track};
+use crate::models::{Album, Artist, AudioSpecs, MediaProvider, MusicSection, Playlist, SearchResults, Track};
 use crate::plex_api::PlexClient;
 
 #[derive(Debug, Deserialize)]
@@ -165,6 +165,7 @@ impl PlexClient {
                 let codec_summary = extract_specs(&m).map(|s| format_codec_summary(&s));
 
                 Album {
+                    provider: MediaProvider::Plex,
                     rating_key: m.rating_key,
                     artist_rating_key: m.parent_rating_key,
                     artist_name: m.parent_title.unwrap_or_else(|| "Artista desconocido".into()),
@@ -200,6 +201,7 @@ impl PlexClient {
             .metadata
             .into_iter()
             .map(|m| Artist {
+                provider: MediaProvider::Plex,
                 rating_key: m.rating_key,
                 title: m.title.unwrap_or_else(|| "Sin nombre".into()),
                 thumb_key: m.thumb,
@@ -218,6 +220,7 @@ impl PlexClient {
             .metadata
             .into_iter()
             .map(|m| Playlist {
+                provider: MediaProvider::Plex,
                 rating_key: m.rating_key,
                 title: m.title.unwrap_or_else(|| "Playlist".into()),
                 leaf_count: m.leaf_count.unwrap_or(0),
@@ -256,6 +259,7 @@ impl PlexClient {
                 Some("artist") => {
                     for m in hub.metadata {
                         results.artists.push(Artist {
+                            provider: MediaProvider::Plex,
                             rating_key: m.rating_key,
                             title: m.title.unwrap_or_default(),
                             thumb_key: m.thumb,
@@ -280,6 +284,7 @@ impl PlexClient {
                                     .and_then(|t| db.get_cached_cover(t).ok().flatten())
                             });
                         results.albums.push(Album {
+                            provider: MediaProvider::Plex,
                             rating_key: m.rating_key,
                             artist_rating_key: m.parent_rating_key,
                             artist_name: m.parent_title.unwrap_or_default(),
@@ -301,6 +306,7 @@ impl PlexClient {
                     for m in hub.metadata {
                         if m.item_type.as_deref() == Some("playlist") || hub.hub_type.as_deref() == Some("playlist") {
                             results.playlists.push(Playlist {
+                                provider: MediaProvider::Plex,
                                 rating_key: m.rating_key,
                                 title: m.title.unwrap_or_default(),
                                 leaf_count: m.leaf_count.unwrap_or(0),
@@ -353,6 +359,7 @@ impl PlexClient {
                     .unwrap_or_else(|| format!("/library/metadata/{}", m.rating_key));
 
                 Track {
+                    provider: MediaProvider::Plex,
                     rating_key: m.rating_key,
                     key,
                     album_rating_key: m.parent_rating_key,

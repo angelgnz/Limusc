@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { authStore } from '../stores/auth.svelte';
   import { downloadsStore } from '../stores/downloads.svelte';
   import { dragStore } from '../stores/drag.svelte';
   import { libraryStore } from '../stores/library.svelte';
   import { playbackStore } from '../stores/playback.svelte';
   import { themeStore } from '../stores/theme.svelte';
   import { uiStore } from '../stores/ui.svelte';
-  import type { Album } from '../types';
+  import type { Album, ProviderFilter } from '../types';
   import { formatBitDepthRate } from '../utils/format';
   import Icon from './Icon.svelte';
 
@@ -49,6 +50,26 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-2.5">
+      {#if authStore.hasBothProviders}
+        <div class="flex items-center rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-0.5 text-[11px]" role="group" aria-label="Filtrar proveedor">
+          {#each [
+            { id: 'all', label: 'Todos' },
+            { id: 'plex', label: 'Plex' },
+            { id: 'jellyfin', label: 'Jellyfin' },
+          ] as opt (opt.id)}
+            <button
+              type="button"
+              onclick={() => libraryStore.setProviderFilter(opt.id as ProviderFilter)}
+              class="rounded-[3px] px-2 py-0.5 font-medium transition-colors {libraryStore.providerFilter === opt.id
+                ? 'bg-[var(--accent)] text-[var(--accent-on)]'
+                : 'text-[var(--on-surface-muted)] hover:text-[var(--on-surface)]'}"
+            >
+              {opt.label}
+            </button>
+          {/each}
+        </div>
+      {/if}
+
       <div class="flex items-center gap-2 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
         <span>{themeStore.modeLabel} · 3 tonos:</span>
         <span class="flex items-center gap-1" aria-hidden="true">
@@ -152,8 +173,13 @@
               </div>
 
               <div class="mt-2 flex items-center justify-between border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] limusc-mono-nums">
-                <span class="text-[var(--on-surface-muted)]">
-                  {album.year ?? '—'} · {(album.codecSummary ?? 'FLAC').split(' ')[0]}
+                <span class="flex items-center gap-1.5 text-[var(--on-surface-muted)]">
+                  <span>{album.year ?? '—'}</span>
+                  {#if authStore.hasBothProviders}
+                    <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase text-[var(--on-surface-muted)]">
+                      {album.provider === 'jellyfin' ? 'JF' : 'PX'}
+                    </span>
+                  {/if}
                 </span>
                 {#if isPlaying}
                   <span class="font-semibold" style:color="var(--accent)">SONANDO</span>

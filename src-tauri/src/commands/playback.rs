@@ -29,10 +29,10 @@ pub async fn play_album(
     start_index: Option<usize>,
     shuffle: Option<bool>,
 ) -> AppResult<()> {
-    let mut tracks = if state.plex.is_offline_only().await {
+    let mut tracks = if state.hub.is_offline_only().await {
         state.db.get_downloaded_album_tracks(&album_rating_key)?
     } else {
-        match state.plex.get_album_tracks(&album_rating_key).await {
+        match state.hub.get_album_tracks(&album_rating_key).await {
             Ok(t) => t,
             Err(err) => {
                 let local = state.db.get_downloaded_album_tracks(&album_rating_key)?;
@@ -79,7 +79,7 @@ pub async fn play_playlist(
     playlist_rating_key: String,
     start_index: Option<usize>,
 ) -> AppResult<()> {
-    let tracks = state.plex.get_playlist_tracks(&playlist_rating_key).await?;
+    let tracks = state.hub.get_playlist_tracks(&playlist_rating_key).await?;
     state.audio.send(AudioCommand::PlayQueue {
         tracks,
         start_index: start_index.unwrap_or(0),
@@ -107,10 +107,10 @@ pub async fn enqueue_album(
     play_next: Option<bool>,
     insert_at: Option<usize>,
 ) -> AppResult<()> {
-    let tracks = if state.plex.is_offline_only().await {
+    let tracks = if state.hub.is_offline_only().await {
         state.db.get_downloaded_album_tracks(&album_rating_key)?
     } else {
-        match state.plex.get_album_tracks(&album_rating_key).await {
+        match state.hub.get_album_tracks(&album_rating_key).await {
             Ok(t) => t,
             Err(err) => {
                 let local = state.db.get_downloaded_album_tracks(&album_rating_key)?;
@@ -136,7 +136,7 @@ pub async fn enqueue_playlist(
     play_next: Option<bool>,
     insert_at: Option<usize>,
 ) -> AppResult<()> {
-    let tracks = state.plex.get_playlist_tracks(&playlist_rating_key).await?;
+    let tracks = state.hub.get_playlist_tracks(&playlist_rating_key).await?;
     state.audio.send(AudioCommand::EnqueueTracks {
         tracks,
         play_next: play_next.unwrap_or(false),

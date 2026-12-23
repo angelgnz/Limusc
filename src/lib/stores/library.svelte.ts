@@ -1,8 +1,9 @@
 import * as api from '../api/commands';
-import type { Album, Artist, Playlist, SearchResults, Track } from '../types';
+import type { Album, Artist, MediaProvider, Playlist, ProviderFilter, SearchResults, Track } from '../types';
 import { extractErrorMessage } from '../utils/colorExtract';
 
 class LibraryStore {
+  providerFilter = $state<ProviderFilter>('all');
   albums = $state<Album[]>([]);
   artists = $state<Artist[]>([]);
   playlists = $state<Playlist[]>([]);
@@ -17,11 +18,24 @@ class LibraryStore {
 
   private inflightCovers = new Set<string>();
 
+  private activeProviderParam(): MediaProvider | null {
+    return this.providerFilter === 'all' ? null : this.providerFilter;
+  }
+
+  async setProviderFilter(next: ProviderFilter) {
+    this.providerFilter = next;
+    await Promise.allSettled([
+      this.loadAlbums(),
+      this.loadArtists(),
+      this.loadPlaylists(),
+    ]);
+  }
+
   async loadAlbums(artistRatingKey?: string) {
     this.loading = true;
     this.error = null;
     try {
-      this.albums = await api.getAlbums(artistRatingKey);
+      this.albums = await api.getAlbums(artistRatingKey, this.activeProviderParam());
     } catch (e) {
       this.error = extractErrorMessage(e);
     } finally {
@@ -33,7 +47,7 @@ class LibraryStore {
     this.loading = true;
     this.error = null;
     try {
-      this.artists = await api.getArtists();
+      this.artists = await api.getArtists(this.activeProviderParam());
     } catch (e) {
       this.error = extractErrorMessage(e);
     } finally {
@@ -45,7 +59,7 @@ class LibraryStore {
     this.loading = true;
     this.error = null;
     try {
-      this.playlists = await api.getPlaylists();
+      this.playlists = await api.getPlaylists(this.activeProviderParam());
     } catch (e) {
       this.error = extractErrorMessage(e);
     } finally {
@@ -88,7 +102,7 @@ class LibraryStore {
       return;
     }
     try {
-      this.searchResults = await api.searchLibrary(trimmed);
+      this.searchResults = await api.searchLibrary(trimmed, this.activeProviderParam());
     } catch (e) {
       this.error = extractErrorMessage(e);
     }

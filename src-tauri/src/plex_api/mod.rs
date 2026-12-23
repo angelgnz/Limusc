@@ -178,7 +178,7 @@ impl PlexClient {
         Ok(())
     }
 
-    fn apply_plex_headers(&self, req: RequestBuilder, token: Option<&str>) -> RequestBuilder {
+    pub(crate) fn apply_plex_headers(&self, req: RequestBuilder, token: Option<&str>) -> RequestBuilder {
         let mut r = req
             .header("Accept", "application/json")
             .header("X-Plex-Client-Identifier", &self.client_id)
@@ -217,6 +217,17 @@ impl PlexClient {
         Ok(Self::build_connection_status(&inner, None))
     }
 
+    pub async fn is_connected(&self) -> bool {
+        let inner = self.inner.read().await;
+        !inner.offline_only
+            && inner.auth.token.is_some()
+            && inner
+                .active_server
+                .as_ref()
+                .and_then(|s| s.active_uri.as_ref())
+                .is_some()
+    }
+
     pub async fn connection_status(&self) -> ConnectionStatusEvent {
         let inner = self.inner.read().await;
         Self::build_connection_status(&inner, None)
@@ -226,7 +237,10 @@ impl PlexClient {
         if inner.offline_only {
             return ConnectionStatusEvent {
                 connected: false,
+                plex_connected: false,
+                jellyfin_connected: false,
                 server_name: inner.active_server.as_ref().map(|s| s.name.clone()),
+                jellyfin_server_name: None,
                 is_local: false,
                 is_relay: false,
                 offline_only: true,
@@ -237,7 +251,10 @@ impl PlexClient {
             let connected = inner.auth.token.is_some() && srv.active_uri.is_some();
             ConnectionStatusEvent {
                 connected,
+                plex_connected: connected,
+                jellyfin_connected: false,
                 server_name: Some(srv.name.clone()),
+                jellyfin_server_name: None,
                 is_local: srv.is_local,
                 is_relay: srv.is_relay,
                 offline_only: false,
@@ -246,7 +263,10 @@ impl PlexClient {
         } else {
             ConnectionStatusEvent {
                 connected: false,
+                plex_connected: false,
+                jellyfin_connected: false,
                 server_name: None,
+                jellyfin_server_name: None,
                 is_local: false,
                 is_relay: false,
                 offline_only: false,

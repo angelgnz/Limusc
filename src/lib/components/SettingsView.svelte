@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { openUrl } from '@tauri-apps/plugin-opener';
   import { authStore } from '../stores/auth.svelte';
   import { downloadsStore } from '../stores/downloads.svelte';
   import { libraryStore } from '../stores/library.svelte';
   import { playbackStore } from '../stores/playback.svelte';
   import { themeStore } from '../stores/theme.svelte';
+  import { uiStore } from '../stores/ui.svelte';
   import type { ColorScheme, CustomThemeColors, ThemeMode } from '../types';
   import { formatBytes } from '../utils/format';
   import Icon from './Icon.svelte';
@@ -15,6 +17,53 @@
     { name: 'Carmesí', colors: { accent: '#E85A6B', secondary: '#6DB39A', tertiary: '#E8A85A' } },
     { name: 'Violeta', colors: { accent: '#A875F5', secondary: '#5ABFA3', tertiary: '#E89B6C' } },
   ];
+
+  // Inline Jellyfin connect state
+  let jfMethod = $state<'password' | 'quickconnect'>('password');
+  let jfUrl = $state(authStore.jellyfinSession?.serverUrl ?? 'http://localhost:8096');
+  let jfUser = $state('');
+  let jfPass = $state('');
+
+  async function refreshAllLibraries() {
+    await Promise.allSettled([
+      libraryStore.loadAlbums(),
+      libraryStore.loadArtists(),
+      libraryStore.loadPlaylists(),
+    ]);
+  }
+
+  async function connectPlexInline() {
+    const pin = await authStore.startPinLogin();
+    if (!pin) return;
+    try {
+      await openUrl(pin.authUrl);
+    } catch {
+      window.open(pin.authUrl, '_blank');
+    }
+    authStore.startPollingPin(async () => {
+      await refreshAllLibraries();
+      uiStore.showToast('Plex conectado');
+    });
+  }
+
+  async function handleJfPassword(e: SubmitEvent) {
+    e.preventDefault();
+    const ok = await authStore.loginJellyfinPassword(jfUrl, jfUser, jfPass);
+    if (ok) {
+      jfPass = '';
+      await refreshAllLibraries();
+      uiStore.showToast('Jellyfin conectado');
+    }
+  }
+
+  async function handleJfQuickConnect() {
+    const init = await authStore.startJellyfinQuickConnect(jfUrl);
+    if (!init) return;
+    authStore.startPollingJellyfinQuickConnect(jfUrl, async () => {
+      await refreshAllLibraries();
+      uiStore.showToast('Jellyfin conectado vía Quick Connect');
+    });
+  }
 </script>
 
 <section class="flex h-full flex-col overflow-y-auto p-5">
@@ -52,7 +101,7 @@
         </div>
       </div>
 
-      <!-- Theme selector: Camaleón / Sistema / Custom -->
+      <!-- Theme selector: Camaleón / Custom -->
       <div class="mt-3.5">
         <div class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
           Tema
@@ -129,6 +178,211 @@
       </div>
     </div>
 
+    <!-- Servers & Providers (Plex + Jellyfin simultaneously) -->
+    <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
+      <h2 class="font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">
+        Servidores y fuentes (Plex + Jellyfin)
+      </h2>
+      <p class="mt-1 text-[12px] text-[var(--on-surface-muted)]">
+        Ambos servicios pueden permanecer conectados al mismo tiempo y mezclarse en la misma cola gapless.
+      </p>
+
+      {#if authStore.error}
+        <div class="mt-3 rounded-[4px] border border-[var(--error)] bg-[var(--error-container)] px-3 py-2 text-[12px] text-[var(--on-surface)]">
+          {authStore.error}
+        </div>
+      {/if}
+
+      <div class="mt-3 grid gap-3 md:grid-cols-2">
+        <!-- Plex card -->
+        <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-3">
+          <div class="flex items-center justify-between">
+            <span class="font-[var(--font-display)] text-[13px] font-semibold text-[var(--on-surface)]">Plex</span>
+            <span class="rounded-[3px] px-1.5 py-0.5 text-[10.5px] limusc-mono-nums {authStore.hasPlex ? 'bg-[var(--secondary-container)] text-[var(--on-secondary-container)]' : 'bg-[var(--surface-high)] text-[var(--on-surface-muted)]'}">
+              {authStore.hasPlex ? 'Conectado' : 'Desconectado'}
+            </span>
+          </div>
+
+          {#if authStore.hasPlex}
+            <div class="mt-2 text-[12px] text-[var(--on-surface-muted)]">
+              Servidor: <span class="text-[var(--on-surface)]">{authStore.session?.activeServer?.name}</span>
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onclick={async () => {
+                  await authStore.discoverServers();
+                  await refreshAllLibraries();
+                }}
+                class="flex items-center gap-1.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface)]"
+              >
+                <Icon name="refresh" size={12} />
+                Redescubrir
+              </button>
+              <button
+                type="button"
+                onclick={async () => {
+                  await authStore.logout();
+                  await refreshAllLibraries();
+                }}
+                class="flex items-center gap-1.5 rounded-[4px] border border-[var(--error-container)] bg-[var(--error-container)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface)]"
+              >
+                <Icon name="log-out" size={12} />
+                Desconectar
+              </button>
+            </div>
+          {:else if authStore.pinAuth}
+            <div class="mt-2.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] p-2.5 text-center">
+              <div class="text-[10.5px] text-[var(--on-surface-muted)]">Código PIN plex.tv</div>
+              <div class="mt-0.5 font-[var(--font-mono)] text-[20px] font-medium tracking-[0.14em] text-[var(--on-surface)]">
+                {authStore.pinAuth.code}
+              </div>
+              <button
+                type="button"
+                onclick={() => {
+                  authStore.stopPolling();
+                  authStore.pinAuth = null;
+                }}
+                class="mt-2 text-[11px] text-[var(--on-surface-muted)] hover:underline"
+              >
+                Cancelar
+              </button>
+            </div>
+          {:else}
+            <button
+              type="button"
+              onclick={connectPlexInline}
+              class="mt-3 flex w-full items-center justify-center gap-1.5 rounded-[4px] px-3 py-1.5 text-[12px] font-semibold"
+              style:background-color="var(--accent)"
+              style:color="var(--accent-on)"
+            >
+              <Icon name="server" size={13} />
+              Conectar Plex (PIN/OAuth)
+            </button>
+          {/if}
+        </div>
+
+        <!-- Jellyfin card -->
+        <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-3">
+          <div class="flex items-center justify-between">
+            <span class="font-[var(--font-display)] text-[13px] font-semibold text-[var(--on-surface)]">Jellyfin</span>
+            <span class="rounded-[3px] px-1.5 py-0.5 text-[10.5px] limusc-mono-nums {authStore.hasJellyfin ? 'bg-[var(--secondary-container)] text-[var(--on-secondary-container)]' : 'bg-[var(--surface-high)] text-[var(--on-surface-muted)]'}">
+              {authStore.hasJellyfin ? 'Conectado' : 'Desconectado'}
+            </span>
+          </div>
+
+          {#if authStore.hasJellyfin}
+            <div class="mt-2 text-[12px] text-[var(--on-surface-muted)]">
+              Servidor: <span class="text-[var(--on-surface)]">{authStore.jellyfinSession?.serverName}</span>
+            </div>
+            <div class="mt-0.5 text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
+              {authStore.jellyfinSession?.username} · {authStore.jellyfinSession?.serverUrl}
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onclick={() => refreshAllLibraries()}
+                class="flex items-center gap-1.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface)]"
+              >
+                <Icon name="refresh" size={12} />
+                Sincronizar
+              </button>
+              <button
+                type="button"
+                onclick={async () => {
+                  await authStore.logoutJellyfin();
+                  await refreshAllLibraries();
+                }}
+                class="flex items-center gap-1.5 rounded-[4px] border border-[var(--error-container)] bg-[var(--error-container)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface)]"
+              >
+                <Icon name="log-out" size={12} />
+                Desconectar
+              </button>
+            </div>
+          {:else}
+            <div class="mt-2.5 flex flex-col gap-2">
+              <input
+                type="url"
+                bind:value={jfUrl}
+                placeholder="http://servidor:8096"
+                class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)] limusc-mono-nums"
+              />
+              <div class="flex gap-1 text-[11px]">
+                <button
+                  type="button"
+                  onclick={() => (jfMethod = 'password')}
+                  class="flex-1 rounded-[3px] border px-2 py-0.5 {jfMethod === 'password' ? 'border-[var(--accent)] text-[var(--on-surface)]' : 'border-[var(--outline-variant)] text-[var(--on-surface-muted)]'}"
+                >
+                  Contraseña
+                </button>
+                <button
+                  type="button"
+                  onclick={() => (jfMethod = 'quickconnect')}
+                  class="flex-1 rounded-[3px] border px-2 py-0.5 {jfMethod === 'quickconnect' ? 'border-[var(--accent)] text-[var(--on-surface)]' : 'border-[var(--outline-variant)] text-[var(--on-surface-muted)]'}"
+                >
+                  Quick Connect
+                </button>
+              </div>
+              {#if jfMethod === 'password'}
+                <form onsubmit={handleJfPassword} class="flex flex-col gap-1.5">
+                  <input
+                    type="text"
+                    bind:value={jfUser}
+                    required
+                    placeholder="Usuario"
+                    class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)]"
+                  />
+                  <input
+                    type="password"
+                    bind:value={jfPass}
+                    placeholder="Contraseña"
+                    class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={authStore.loading}
+                    class="rounded-[4px] px-3 py-1.5 text-[12px] font-semibold"
+                    style:background-color="var(--accent)"
+                    style:color="var(--accent-on)"
+                  >
+                    Conectar Jellyfin
+                  </button>
+                </form>
+              {:else if authStore.jellyfinQuickConnect}
+                <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] p-2 text-center">
+                  <div class="text-[10px] text-[var(--on-surface-muted)]">Código Quick Connect</div>
+                  <div class="font-[var(--font-mono)] text-[18px] tracking-[0.14em] text-[var(--on-surface)]">
+                    {authStore.jellyfinQuickConnect.code}
+                  </div>
+                  <button
+                    type="button"
+                    onclick={() => {
+                      authStore.stopJellyfinPolling();
+                      authStore.jellyfinQuickConnect = null;
+                    }}
+                    class="mt-1 text-[10.5px] text-[var(--on-surface-muted)] hover:underline"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              {:else}
+                <button
+                  type="button"
+                  onclick={handleJfQuickConnect}
+                  disabled={authStore.loading}
+                  class="rounded-[4px] px-3 py-1.5 text-[12px] font-semibold"
+                  style:background-color="var(--accent)"
+                  style:color="var(--accent-on)"
+                >
+                  Generar código QC
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      </div>
+    </div>
+
     <!-- Audio & Downloads -->
     <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
       <h2 class="font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">
@@ -157,40 +411,6 @@
             {downloadsStore.diskUsage.trackCount} pistas · {formatBytes(downloadsStore.diskUsage.totalBytes)}
           </span>
         </div>
-      </div>
-    </div>
-
-    <!-- Account & Server -->
-    <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
-      <h2 class="font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">
-        Cuenta y servidor Plex
-      </h2>
-      <div class="mt-2 text-[12px] text-[var(--on-surface-muted)]">
-        Servidor activo:
-        <span class="text-[var(--on-surface)]">
-          {authStore.session?.activeServer?.name ?? 'Ninguno'}
-        </span>
-      </div>
-      <div class="mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onclick={async () => {
-            await authStore.discoverServers();
-            await libraryStore.loadAlbums();
-          }}
-          class="flex items-center gap-1.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1.5 text-[12px] text-[var(--on-surface)]"
-        >
-          <Icon name="refresh" size={13} />
-          Redescubrir servidores
-        </button>
-        <button
-          type="button"
-          onclick={() => authStore.logout()}
-          class="flex items-center gap-1.5 rounded-[4px] border border-[var(--error-container)] bg-[var(--error-container)] px-3 py-1.5 text-[12px] text-[var(--on-surface)]"
-        >
-          <Icon name="log-out" size={13} />
-          Cerrar sesión Plex
-        </button>
       </div>
     </div>
   </div>

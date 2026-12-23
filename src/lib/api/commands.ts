@@ -5,6 +5,11 @@ import type {
   ConnectionStatusEvent,
   DiskUsageStats,
   DownloadedTrackRecord,
+  JellyfinPublicInfo,
+  JellyfinQuickConnectInit,
+  JellyfinQuickConnectPoll,
+  JellyfinSession,
+  MediaProvider,
   PlaybackStateSnapshot,
   Playlist,
   PlexPinAuth,
@@ -24,7 +29,7 @@ export function filePathToAssetUrl(path: string | null | undefined): string | nu
   return convertFileSrc(path);
 }
 
-// Auth
+// Auth — Plex
 export const plexStartPinAuth = () => invoke<PlexPinAuth>('plex_start_pin_auth');
 export const plexPollPinAuth = (pinId: number) => invoke<PlexPinPollResult>('plex_poll_pin_auth', { pinId });
 export const plexGetSession = () => invoke<PlexSession>('plex_get_session');
@@ -32,16 +37,34 @@ export const plexDiscoverServers = () => invoke<PlexServer[]>('plex_discover_ser
 export const plexSelectServer = (serverId: string) => invoke<PlexServer>('plex_select_server', { serverId });
 export const plexLogout = () => invoke<void>('plex_logout');
 
+// Auth — Jellyfin
+export const jellyfinProbeServer = (serverUrl: string) =>
+  invoke<JellyfinPublicInfo>('jellyfin_probe_server', { serverUrl });
+export const jellyfinLoginPassword = (serverUrl: string, username: string, password: string) =>
+  invoke<JellyfinSession>('jellyfin_login_password', { serverUrl, username, password });
+export const jellyfinStartQuickConnect = (serverUrl: string) =>
+  invoke<JellyfinQuickConnectInit>('jellyfin_start_quick_connect', { serverUrl });
+export const jellyfinPollQuickConnect = (serverUrl: string, secret: string) =>
+  invoke<JellyfinQuickConnectPoll>('jellyfin_poll_quick_connect', { serverUrl, secret });
+export const jellyfinGetSession = () => invoke<JellyfinSession>('jellyfin_get_session');
+export const jellyfinLogout = () => invoke<void>('jellyfin_logout');
+
 // Library
-export const getAlbums = (artistRatingKey?: string) =>
-  invoke<Album[]>('get_albums', { artistRatingKey: artistRatingKey ?? null });
+export const getAlbums = (artistRatingKey?: string, provider?: MediaProvider | null) =>
+  invoke<Album[]>('get_albums', {
+    artistRatingKey: artistRatingKey ?? null,
+    provider: provider ?? null,
+  });
 export const getAlbumTracks = (albumRatingKey: string) =>
   invoke<Track[]>('get_album_tracks', { albumRatingKey });
-export const getArtists = () => invoke<Artist[]>('get_artists');
-export const getPlaylists = () => invoke<Playlist[]>('get_playlists');
+export const getArtists = (provider?: MediaProvider | null) =>
+  invoke<Artist[]>('get_artists', { provider: provider ?? null });
+export const getPlaylists = (provider?: MediaProvider | null) =>
+  invoke<Playlist[]>('get_playlists', { provider: provider ?? null });
 export const getPlaylistTracks = (playlistRatingKey: string) =>
   invoke<Track[]>('get_playlist_tracks', { playlistRatingKey });
-export const searchLibrary = (query: string) => invoke<SearchResults>('search_library', { query });
+export const searchLibrary = (query: string, provider?: MediaProvider | null) =>
+  invoke<SearchResults>('search_library', { query, provider: provider ?? null });
 export const getCoverPath = (thumbKey: string, size = 400) =>
   invoke<string>('get_cover_path', { thumbKey, size });
 

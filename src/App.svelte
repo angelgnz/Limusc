@@ -23,9 +23,7 @@
   import { uiStore } from './lib/stores/ui.svelte';
   import { formatBytes, formatSpecsDetail, formatTimeMs } from './lib/utils/format';
 
-  let showAuth = $derived(
-    !authStore.offlineOnly && (!authStore.isAuthenticated || !authStore.hasActiveServer),
-  );
+  let showAuth = $derived(!authStore.offlineOnly && !authStore.hasAnyServer);
 
   // Chameleon color extraction whenever the active track's cover changes
   $effect(() => {
@@ -191,7 +189,7 @@
       await playbackStore.sync();
       await downloadsStore.refresh();
 
-      if (authStore.offlineOnly || (authStore.isAuthenticated && authStore.hasActiveServer)) {
+      if (authStore.offlineOnly || authStore.hasAnyServer) {
         await refreshInitialData();
       }
     })();
@@ -248,7 +246,12 @@
                     <span class="truncate text-[13px] font-medium text-[var(--on-surface)]">
                       {artist.title}
                     </span>
-                    <span class="text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
+                    <span class="flex items-center gap-1.5 text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
+                      {#if authStore.hasBothProviders}
+                        <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase">
+                          {artist.provider === 'jellyfin' ? 'JF' : 'PX'}
+                        </span>
+                      {/if}
                       {artist.albumCount ?? '—'}
                     </span>
                   </button>
@@ -286,7 +289,12 @@
                       class="limusc-draggable flex items-center justify-between rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-3.5 py-2.5 text-left hover:border-[var(--accent)]"
                     >
                       <span class="font-medium text-[var(--on-surface)]">{pl.title}</span>
-                      <span class="text-[11.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
+                      <span class="flex items-center gap-1.5 text-[11.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
+                        {#if authStore.hasBothProviders}
+                          <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase">
+                            {pl.provider === 'jellyfin' ? 'JF' : 'PX'}
+                          </span>
+                        {/if}
                         {pl.leafCount} pistas · {formatTimeMs(pl.durationMs)}
                       </span>
                     </button>
