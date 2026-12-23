@@ -109,6 +109,11 @@ export interface Artist {
   albumCount: number | null;
 }
 
+export interface CoverAsset {
+  path: string;
+  placeholder: string | null;
+}
+
 export interface Album {
   provider: MediaProvider;
   ratingKey: string;
@@ -118,6 +123,7 @@ export interface Album {
   year: number | null;
   thumbKey: string | null;
   coverPath: string | null;
+  coverPlaceholder?: string | null;
   leafCount: number;
   downloadedCount: number;
   isDownloaded: boolean;

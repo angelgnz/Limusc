@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::error::AppResult;
-use crate::models::{Album, Artist, MediaProvider, Playlist, SearchResults, Track};
+use crate::models::{Album, Artist, CoverAsset, MediaProvider, Playlist, SearchResults, Track};
 use crate::AppState;
 
 #[tauri::command]
@@ -149,16 +149,27 @@ pub async fn get_cover_path(
     state: State<'_, AppState>,
     thumb_key: String,
     size: Option<u32>,
-) -> AppResult<String> {
-    let target_size = size.unwrap_or(400).clamp(64, 1024);
+) -> AppResult<CoverAsset> {
+    let target_size = size.unwrap_or(240).clamp(64, 1024);
     if state.hub.is_offline_only().await {
         let db = state.db.clone();
         let key = thumb_key.clone();
-        let cached = tokio::task::spawn_blocking(move || db.get_cached_cover(&key))
-            .await
-            .map_err(|e| crate::error::AppError::Download(e.to_string()))??;
-        if let Some(path) = cached {
-            return Ok(path);
+        let cached = tokio::task::spawn_blocking(move || {
+            let sized_key = crate::download_manager::cover_cache_key(&key, target_size);
+            if let Some((path, placeholder)) = db.get_cached_cover_entry(&sized_key)? {
+                return Ok::<_, crate::error::AppError>(Some(CoverAsset { path, placeholder }));
+            }
+            if target_size > 256 {
+                if let Some((path, placeholder)) = db.get_cached_cover_entry(&key)? {
+                    return Ok(Some(CoverAsset { path, placeholder }));
+                }
+            }
+            Ok(None)
+        })
+        .await
+        .map_err(|e| crate::error::AppError::Download(e.to_string()))??;
+        if let Some(asset) = cached {
+            return Ok(asset);
         }
         return Err(crate::error::AppError::OfflineTrackUnavailable(
             "Carátula no cacheada".into(),

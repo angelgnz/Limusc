@@ -212,10 +212,19 @@ pub struct Album {
     pub year: Option<u32>,
     pub thumb_key: Option<String>,
     pub cover_path: Option<String>,
+    #[serde(default)]
+    pub cover_placeholder: Option<String>,
     pub leaf_count: u32,
     pub downloaded_count: u32,
     pub is_downloaded: bool,
     pub codec_summary: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoverAsset {
+    pub path: String,
+    pub placeholder: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

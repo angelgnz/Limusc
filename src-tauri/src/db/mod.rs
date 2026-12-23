@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -37,6 +38,9 @@ fn ensure_provider_columns(conn: &Connection) -> AppResult<()> {
             "ALTER TABLE downloaded_albums ADD COLUMN provider TEXT NOT NULL DEFAULT 'plex'",
             [],
         )?;
+    }
+    if !has_col("cover_cache", "micro_cover") {
+        conn.execute("ALTER TABLE cover_cache ADD COLUMN micro_cover TEXT", [])?;
     }
     let _ = conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_downloaded_tracks_provider ON downloaded_tracks(provider)",
@@ -348,11 +352,12 @@ impl Database {
         let mut stmt = conn.prepare(
             r#"
             SELECT
-                rating_key, provider, artist_rating_key, artist_name, title, year,
-                thumb_key, cover_path, total_tracks, downloaded_tracks_count,
-                codec_summary
-            FROM downloaded_albums
-            ORDER BY artist_name ASC, COALESCE(year, 0) ASC, title ASC
+                d.rating_key, d.provider, d.artist_rating_key, d.artist_name, d.title, d.year,
+                d.thumb_key, d.cover_path, d.total_tracks, d.downloaded_tracks_count,
+                d.codec_summary, c.micro_cover
+            FROM downloaded_albums d
+            LEFT JOIN cover_cache c ON c.thumb_key = d.thumb_key
+            ORDER BY d.artist_name ASC, COALESCE(d.year, 0) ASC, d.title ASC
             "#,
         )?;
         let rows = stmt
@@ -369,6 +374,7 @@ impl Database {
                     year: row.get(5)?,
                     thumb_key: row.get(6)?,
                     cover_path: row.get(7)?,
+                    cover_placeholder: row.get(11)?,
                     leaf_count: leaf_count.max(downloaded_count),
                     downloaded_count,
                     is_downloaded: downloaded_count > 0,
@@ -469,19 +475,22 @@ impl Database {
         })
     }
 
-    pub fn get_cached_cover(&self, thumb_key: &str) -> AppResult<Option<String>> {
-        let path: Option<String> = {
+    pub fn get_cached_cover_entry(
+        &self,
+        thumb_key: &str,
+    ) -> AppResult<Option<(String, Option<String>)>> {
+        let entry: Option<(String, Option<String>)> = {
             let conn = self.conn.lock().expect("db mutex poisoned");
             conn.query_row(
-                "SELECT local_path FROM cover_cache WHERE thumb_key = ?1",
+                "SELECT local_path, micro_cover FROM cover_cache WHERE thumb_key = ?1",
                 params![thumb_key],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?
         };
-        if let Some(ref p) = path {
+        if let Some((ref p, _)) = entry {
             if Path::new(p).exists() {
-                return Ok(path);
+                return Ok(entry);
             } else {
                 let conn = self.conn.lock().expect("db mutex poisoned");
                 let _ = conn.execute(
@@ -493,23 +502,76 @@ impl Database {
         Ok(None)
     }
 
+    pub fn get_cached_cover(&self, thumb_key: &str) -> AppResult<Option<String>> {
+        Ok(self.get_cached_cover_entry(thumb_key)?.map(|(p, _)| p))
+    }
+
+    pub fn load_cover_cache_map(&self) -> AppResult<HashMap<String, (String, Option<String>)>> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        let mut stmt = conn.prepare(
+            "SELECT thumb_key, local_path, micro_cover FROM cover_cache WHERE thumb_key NOT LIKE '%@%'",
+        )?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut map = HashMap::with_capacity(rows.len());
+        for (k, p, m) in rows {
+            map.insert(k, (p, m));
+        }
+        Ok(map)
+    }
+
+    pub fn list_covers_missing_micro(&self, limit: usize) -> AppResult<Vec<(String, String)>> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        let mut stmt = conn.prepare(
+            r#"
+            SELECT thumb_key, local_path
+            FROM cover_cache
+            WHERE micro_cover IS NULL AND thumb_key NOT LIKE '%@%'
+            ORDER BY last_accessed_at DESC
+            LIMIT ?1
+            "#,
+        )?;
+        let rows = stmt
+            .query_map(params![limit as i64], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn set_cover_micro(&self, thumb_key: &str, micro_cover: &str) -> AppResult<()> {
+        let conn = self.conn.lock().expect("db mutex poisoned");
+        conn.execute(
+            "UPDATE cover_cache SET micro_cover = ?2 WHERE thumb_key = ?1",
+            params![thumb_key, micro_cover],
+        )?;
+        Ok(())
+    }
+
     pub fn upsert_cached_cover(
         &self,
         thumb_key: &str,
         local_path: &str,
         byte_size: u64,
+        micro_cover: Option<&str>,
     ) -> AppResult<()> {
         let conn = self.conn.lock().expect("db mutex poisoned");
         conn.execute(
             r#"
-            INSERT INTO cover_cache (thumb_key, local_path, byte_size, last_accessed_at)
-            VALUES (?1, ?2, ?3, ?4)
+            INSERT INTO cover_cache (thumb_key, local_path, byte_size, last_accessed_at, micro_cover)
+            VALUES (?1, ?2, ?3, ?4, ?5)
             ON CONFLICT(thumb_key) DO UPDATE SET
                 local_path = excluded.local_path,
                 byte_size = excluded.byte_size,
-                last_accessed_at = excluded.last_accessed_at
+                last_accessed_at = excluded.last_accessed_at,
+                micro_cover = COALESCE(excluded.micro_cover, cover_cache.micro_cover)
             "#,
-            params![thumb_key, local_path, byte_size as i64, now_unix()],
+            params![thumb_key, local_path, byte_size as i64, now_unix(), micro_cover],
         )?;
         Ok(())
     }

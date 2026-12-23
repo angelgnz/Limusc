@@ -86,6 +86,7 @@ impl JellyfinClient {
 
         let resp: ItemsResponse = self.get_json(&path).await?;
         let db = self.db();
+        let cover_map = db.load_cover_cache_map().unwrap_or_default();
         let albums = resp
             .items
             .into_iter()
@@ -97,15 +98,17 @@ impl JellyfinClient {
                 } else {
                     None
                 };
+                let cached_entry = thumb_key.as_deref().and_then(|t| cover_map.get(t));
                 let cover_path = db
                     .get_album_cover_path(&rating_key)
                     .ok()
                     .flatten()
                     .or_else(|| {
-                        thumb_key
-                            .as_deref()
-                            .and_then(|t| db.get_cached_cover(t).ok().flatten())
+                        cached_entry.and_then(|(p, _)| {
+                            std::path::Path::new(p).exists().then(|| p.clone())
+                        })
                     });
+                let cover_placeholder = cached_entry.and_then(|(_, ph)| ph.clone());
                 let leaf_count = it.child_count.or(it.song_count).unwrap_or(0);
                 let is_downloaded =
                     downloaded_count > 0 && (leaf_count == 0 || downloaded_count >= leaf_count);
@@ -124,6 +127,7 @@ impl JellyfinClient {
                     year: it.production_year,
                     thumb_key,
                     cover_path,
+                    cover_placeholder,
                     leaf_count,
                     downloaded_count,
                     is_downloaded,
@@ -252,15 +256,15 @@ impl JellyfinClient {
                     } else {
                         None
                     };
+                    let cached_entry = thumb_key
+                        .as_deref()
+                        .and_then(|t| db.get_cached_cover_entry(t).ok().flatten());
                     let cover_path = db
                         .get_album_cover_path(&rating_key)
                         .ok()
                         .flatten()
-                        .or_else(|| {
-                            thumb_key
-                                .as_deref()
-                                .and_then(|t| db.get_cached_cover(t).ok().flatten())
-                        });
+                        .or_else(|| cached_entry.as_ref().map(|(p, _)| p.clone()));
+                    let cover_placeholder = cached_entry.and_then(|(_, ph)| ph);
                     results.albums.push(Album {
                         provider: MediaProvider::Jellyfin,
                         rating_key,
@@ -273,6 +277,7 @@ impl JellyfinClient {
                         year: it.production_year,
                         thumb_key,
                         cover_path,
+                        cover_placeholder,
                         leaf_count,
                         downloaded_count,
                         is_downloaded: downloaded_count > 0

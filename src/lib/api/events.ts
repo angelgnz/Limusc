@@ -14,6 +14,7 @@ export interface LimuscEventHandlers {
   onPlaybackError?: (message: string) => void;
   onDownloadProgress?: (ev: DownloadProgressEvent) => void;
   onConnectionStatus?: (ev: ConnectionStatusEvent) => void;
+  onCoverPlaceholders?: (batch: Record<string, string>) => void;
 }
 
 export async function subscribeLimuscEvents(handlers: LimuscEventHandlers): Promise<() => void> {
@@ -47,6 +48,11 @@ export async function subscribeLimuscEvents(handlers: LimuscEventHandlers): Prom
   if (handlers.onConnectionStatus) {
     unlisteners.push(
       await listen<ConnectionStatusEvent>('plex:connection-status', (e) => handlers.onConnectionStatus?.(e.payload)),
+    );
+  }
+  if (handlers.onCoverPlaceholders) {
+    unlisteners.push(
+      await listen<Record<string, string>>('covers:placeholders', (e) => handlers.onCoverPlaceholders?.(e.payload)),
     );
   }
 

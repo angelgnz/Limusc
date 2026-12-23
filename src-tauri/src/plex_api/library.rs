@@ -143,6 +143,7 @@ impl PlexClient {
 
         let resp: MediaContainerWrapper<MetadataContainer> = self.get_json(&path).await?;
         let db = self.db();
+        let cover_map = db.load_cover_cache_map().unwrap_or_default();
         let albums = resp
             .media_container
             .metadata
@@ -151,15 +152,17 @@ impl PlexClient {
                 let downloaded_count = db
                     .count_downloaded_tracks_for_album(&m.rating_key)
                     .unwrap_or(0);
+                let cached_entry = m.thumb.as_deref().and_then(|t| cover_map.get(t));
                 let cover_path = db
                     .get_album_cover_path(&m.rating_key)
                     .ok()
                     .flatten()
                     .or_else(|| {
-                        m.thumb
-                            .as_deref()
-                            .and_then(|t| db.get_cached_cover(t).ok().flatten())
+                        cached_entry.and_then(|(p, _)| {
+                            std::path::Path::new(p).exists().then(|| p.clone())
+                        })
                     });
+                let cover_placeholder = cached_entry.and_then(|(_, ph)| ph.clone());
                 let leaf_count = m.leaf_count.unwrap_or(0);
                 let is_downloaded = downloaded_count > 0 && (leaf_count == 0 || downloaded_count >= leaf_count);
                 let codec_summary = extract_specs(&m).map(|s| format_codec_summary(&s));
@@ -173,6 +176,7 @@ impl PlexClient {
                     year: m.year,
                     thumb_key: m.thumb,
                     cover_path,
+                    cover_placeholder,
                     leaf_count,
                     downloaded_count,
                     is_downloaded,
@@ -274,15 +278,16 @@ impl PlexClient {
                             .count_downloaded_tracks_for_album(&m.rating_key)
                             .unwrap_or(0);
                         let leaf_count = m.leaf_count.unwrap_or(0);
+                        let cached_entry = m
+                            .thumb
+                            .as_deref()
+                            .and_then(|t| db.get_cached_cover_entry(t).ok().flatten());
                         let cover_path = db
                             .get_album_cover_path(&m.rating_key)
                             .ok()
                             .flatten()
-                            .or_else(|| {
-                                m.thumb
-                                    .as_deref()
-                                    .and_then(|t| db.get_cached_cover(t).ok().flatten())
-                            });
+                            .or_else(|| cached_entry.as_ref().map(|(p, _)| p.clone()));
+                        let cover_placeholder = cached_entry.and_then(|(_, ph)| ph);
                         results.albums.push(Album {
                             provider: MediaProvider::Plex,
                             rating_key: m.rating_key,
@@ -292,6 +297,7 @@ impl PlexClient {
                             year: m.year,
                             thumb_key: m.thumb,
                             cover_path,
+                            cover_placeholder,
                             leaf_count,
                             downloaded_count,
                             is_downloaded: downloaded_count > 0 && downloaded_count >= leaf_count.max(1),

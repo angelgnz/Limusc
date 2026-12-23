@@ -16,7 +16,7 @@
 
   let { album, tracks }: Props = $props();
 
-  let coverUrl = $derived(libraryStore.getCoverUrl(album.coverPath, album.thumbKey));
+  let coverUrl = $derived(libraryStore.getCoverUrl(album.coverPath, album.thumbKey, 400));
   let firstSpecs = $derived(tracks[0]?.specs ?? null);
   let allLocal = $derived(tracks.length > 0 && tracks.every((t) => t.isLocal || downloadsStore.isLocalTrack(t.ratingKey)));
 

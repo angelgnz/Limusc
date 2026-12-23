@@ -3,6 +3,7 @@ import type {
   Album,
   Artist,
   ConnectionStatusEvent,
+  CoverAsset,
   DiskUsageStats,
   DownloadedTrackRecord,
   JellyfinPublicInfo,
@@ -65,8 +66,8 @@ export const getPlaylistTracks = (playlistRatingKey: string) =>
   invoke<Track[]>('get_playlist_tracks', { playlistRatingKey });
 export const searchLibrary = (query: string, provider?: MediaProvider | null) =>
   invoke<SearchResults>('search_library', { query, provider: provider ?? null });
-export const getCoverPath = (thumbKey: string, size = 400) =>
-  invoke<string>('get_cover_path', { thumbKey, size });
+export const getCoverPath = (thumbKey: string, size = 240) =>
+  invoke<CoverAsset>('get_cover_path', { thumbKey, size });
 
 // Playback
 export const playTrack = (track: Track, queue?: Track[], startIndex?: number) =>

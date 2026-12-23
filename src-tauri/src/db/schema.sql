@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS cover_cache (
     thumb_key        TEXT PRIMARY KEY,
     local_path       TEXT NOT NULL,
     byte_size        INTEGER NOT NULL DEFAULT 0,
-    last_accessed_at INTEGER NOT NULL
+    last_accessed_at INTEGER NOT NULL,
+    micro_cover      TEXT
 );
 
 CREATE TABLE IF NOT EXISTS app_settings (

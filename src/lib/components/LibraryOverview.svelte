@@ -46,7 +46,16 @@
   );
 
   function coverFor(album: Album): string | null {
-    return libraryStore.getCoverUrl(album.coverPath, album.thumbKey);
+    return libraryStore.getCoverUrl(album.coverPath, album.thumbKey, 240);
+  }
+
+  function placeholderFor(album: Album): string | null {
+    return album.coverPlaceholder ?? libraryStore.getCoverPlaceholder(album.thumbKey);
+  }
+
+  function placeholderStyle(album: Album): string | undefined {
+    const uri = placeholderFor(album);
+    return uri ? `url("${uri}")` : undefined;
   }
 
   function openAlbum(album: Album, idx: number) {
@@ -202,7 +211,6 @@
             {:else}
               <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                 {#each featuredAlbums as album, idx (album.ratingKey)}
-                  {@const coverUrl = coverFor(album)}
                   <article
                     onmouseenter={() => (uiStore.cursorIndex = idx)}
                     class="limusc-draggable group relative flex flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {uiStore.cursorIndex === idx
@@ -225,11 +233,19 @@
                       }}
                       class="flex flex-1 cursor-pointer flex-col text-left"
                     >
-                      <div class="relative aspect-square w-full overflow-hidden rounded-[2px] bg-[var(--surface-high)] {album.thumbKey ? 'limusc-skeleton' : ''}">
-                        {#if coverUrl}
+                      <div
+                        class="limusc-cover-box relative aspect-square w-full overflow-hidden rounded-[2px] bg-[var(--surface-high)]"
+                        style:background-image={placeholderStyle(album)}
+                      >
+                        {#if album.thumbKey || album.coverPath}
                           <img
-                            use:coverImg
-                            src={coverUrl}
+                            {@attach coverImg({
+                              key: album.ratingKey,
+                              src: coverFor(album),
+                              paused: false,
+                              hasThumb: Boolean(album.thumbKey),
+                              hasPlaceholder: Boolean(placeholderFor(album)),
+                            })}
                             alt={album.title}
                             width="240"
                             height="240"
@@ -238,7 +254,7 @@
                             draggable="false"
                             class="limusc-cover-img h-full w-full object-cover"
                           />
-                        {:else if !album.thumbKey}
+                        {:else}
                           <div class="flex h-full w-full items-center justify-center bg-[var(--surface-high)] text-[var(--outline)]">
                             <Icon name="disc" size={32} />
                           </div>
@@ -319,7 +335,6 @@
 
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
               {#each localAlbums as album (album.ratingKey)}
-                {@const coverUrl = coverFor(album)}
                 <button
                   type="button"
                   aria-label={t('view.openLocalAlbum', { title: album.title, artist: album.artistName })}
@@ -335,11 +350,19 @@
                   }}
                   class="limusc-draggable flex items-center gap-2.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-2 text-left transition-colors hover:border-[var(--secondary)]"
                 >
-                  <div class="h-12 w-12 shrink-0 overflow-hidden rounded-[2px] bg-[var(--surface-high)] {album.thumbKey ? 'limusc-skeleton' : ''}">
-                    {#if coverUrl}
+                  <div
+                    class="limusc-cover-box h-12 w-12 shrink-0 overflow-hidden rounded-[2px] bg-[var(--surface-high)]"
+                    style:background-image={placeholderStyle(album)}
+                  >
+                    {#if album.thumbKey || album.coverPath}
                       <img
-                        use:coverImg
-                        src={coverUrl}
+                        {@attach coverImg({
+                          key: album.ratingKey,
+                          src: coverFor(album),
+                          paused: false,
+                          hasThumb: Boolean(album.thumbKey),
+                          hasPlaceholder: Boolean(placeholderFor(album)),
+                        })}
                         alt={album.title}
                         width="180"
                         height="180"
@@ -348,7 +371,7 @@
                         draggable="false"
                         class="limusc-cover-img h-full w-full object-cover"
                       />
-                    {:else if !album.thumbKey}
+                    {:else}
                       <div class="flex h-full w-full items-center justify-center bg-[var(--surface-high)] text-[var(--outline)]">
                         <Icon name="disc" size={18} />
                       </div>

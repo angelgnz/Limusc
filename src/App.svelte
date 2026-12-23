@@ -31,7 +31,7 @@
   );
   let currentTrack = $derived(playbackStore.currentTrack);
   let currentCover = $derived(
-    currentTrack ? libraryStore.getCoverUrl(currentTrack.coverPath, currentTrack.thumbKey) : null,
+    currentTrack ? libraryStore.getCoverUrl(currentTrack.coverPath, currentTrack.thumbKey, 400) : null,
   );
 
   // Chameleon color extraction whenever the active track's cover changes
@@ -247,6 +247,7 @@
         },
         onDownloadProgress: (ev) => downloadsStore.applyProgress(ev),
         onConnectionStatus: (ev) => authStore.applyConnectionStatus(ev),
+        onCoverPlaceholders: (batch) => libraryStore.applyPlaceholders(batch),
       });
 
       await authStore.loadSession();

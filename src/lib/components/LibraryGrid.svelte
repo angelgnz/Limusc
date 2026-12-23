@@ -26,31 +26,67 @@
   let showLoading = $derived(Boolean(retry) && libraryStore.albumsLoading && albums.length === 0);
   let showError = $derived(Boolean(retry) && Boolean(libraryStore.albumsError) && albums.length === 0);
 
-  // Row-based windowing: only rows near the viewport are rendered.
+  // Recycled row-pool windowing + velocity-gated covers.
+  interface PoolCell {
+    album: Album;
+    absIndex: number;
+  }
+  interface PoolRow {
+    slot: number;
+    rowIdx: number;
+    cells: PoolCell[];
+  }
+
   const GAP = 14;
-  const OVERSCAN_ROWS = 3;
+  const OVERSCAN_ROWS = 2;
+  const FAST_SCROLL_PX_PER_SEC = 1400;
+  const SCROLL_SETTLE_MS = 90;
+
   let scroller = $state<HTMLDivElement>();
   let gridEl = $state<HTMLDivElement>();
   let scrollTop = $state(0);
   let viewportH = $state(800);
   let viewportW = $state(1280);
   let rowH = $state(300);
+  let fastScrolling = $state(false);
 
   let scrollRafId: number | null = null;
   let measureRafId: number | null = null;
   let scrollIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  let fastScrollTimer: ReturnType<typeof setTimeout> | null = null;
   let isScrolling = false;
+  let lastScrollTop = 0;
+  let lastScrollTime = 0;
   let measuredLayoutKey = '';
 
   let columns = $derived(viewportW >= 1280 ? 5 : viewportW >= 768 ? 4 : viewportW >= 640 ? 3 : 2);
   let totalRows = $derived(Math.ceil(albums.length / columns));
-  let clampedScrollTop = $derived(Math.min(scrollTop, Math.max(0, totalRows * rowH - viewportH)));
-  let firstRow = $derived(Math.max(0, Math.floor(clampedScrollTop / rowH) - OVERSCAN_ROWS));
-  let lastRow = $derived(Math.min(totalRows, Math.ceil((clampedScrollTop + viewportH) / rowH) + OVERSCAN_ROWS));
-  let startIdx = $derived(firstRow * columns);
-  let visibleAlbums = $derived(albums.slice(startIdx, lastRow * columns));
-  let padTop = $derived(firstRow * rowH);
-  let padBottom = $derived(Math.max(0, (totalRows - lastRow) * rowH));
+  let totalHeight = $derived(totalRows > 0 ? Math.max(0, totalRows * rowH - GAP) : 0);
+  let clampedScrollTop = $derived(Math.min(scrollTop, Math.max(0, totalHeight - viewportH)));
+  let visibleRowCount = $derived(Math.max(1, Math.ceil(viewportH / rowH)));
+  let poolSize = $derived(Math.min(totalRows, visibleRowCount + OVERSCAN_ROWS * 2 + 1));
+  let firstRow = $derived(
+    totalRows > 0
+      ? Math.max(0, Math.min(totalRows - poolSize, Math.floor(clampedScrollTop / rowH) - OVERSCAN_ROWS))
+      : 0,
+  );
+  let poolRows = $derived.by((): PoolRow[] => {
+    if (poolSize <= 0 || albums.length === 0) return [];
+    const slots = new Array<PoolRow>(poolSize);
+    for (let offset = 0; offset < poolSize; offset++) {
+      const r = firstRow + offset;
+      const slot = r % poolSize;
+      const rowStart = r * columns;
+      const rowEnd = Math.min(albums.length, rowStart + columns);
+      const cells: PoolCell[] = [];
+      for (let idx = rowStart; idx < rowEnd; idx++) {
+        const album = albums[idx];
+        if (album) cells.push({ album, absIndex: idx });
+      }
+      slots[slot] = { slot, rowIdx: r, cells };
+    }
+    return slots;
+  });
 
   function handleScroll() {
     isScrolling = true;
@@ -64,7 +100,23 @@
     scrollRafId = requestAnimationFrame(() => {
       scrollRafId = null;
       if (!scroller) return;
-      scrollTop = scroller.scrollTop;
+      const now = performance.now();
+      const nextTop = scroller.scrollTop;
+      const delta = Math.abs(nextTop - lastScrollTop);
+      const dt = lastScrollTime > 0 ? Math.min(100, Math.max(8, now - lastScrollTime)) : 100;
+      const velocity = (delta / dt) * 1000;
+      lastScrollTop = nextTop;
+      lastScrollTime = now;
+      scrollTop = nextTop;
+
+      if (velocity >= FAST_SCROLL_PX_PER_SEC || fastScrolling) {
+        fastScrolling = true;
+        if (fastScrollTimer) clearTimeout(fastScrollTimer);
+        fastScrollTimer = setTimeout(() => {
+          fastScrolling = false;
+          fastScrollTimer = null;
+        }, SCROLL_SETTLE_MS);
+      }
     });
   }
 
@@ -73,7 +125,7 @@
     measureRafId = requestAnimationFrame(() => {
       measureRafId = null;
       if (!scroller) return;
-      const card = gridEl?.firstElementChild as HTMLElement | null;
+      const card = gridEl?.querySelector('article') as HTMLElement | null;
       if (!card) return;
       const key = `${scroller.clientWidth}:${columns}`;
       if (key === measuredLayoutKey) return;
@@ -103,6 +155,7 @@
       if (scrollRafId !== null) cancelAnimationFrame(scrollRafId);
       if (measureRafId !== null) cancelAnimationFrame(measureRafId);
       if (scrollIdleTimer) clearTimeout(scrollIdleTimer);
+      if (fastScrollTimer) clearTimeout(fastScrollTimer);
     };
   });
 
@@ -119,7 +172,18 @@
   }
 
   function coverFor(album: Album): string | null {
-    return libraryStore.getCoverUrl(album.coverPath, album.thumbKey);
+    return fastScrolling
+      ? libraryStore.peekCoverUrl(album.coverPath, album.thumbKey, 240)
+      : libraryStore.getCoverUrl(album.coverPath, album.thumbKey, 240);
+  }
+
+  function placeholderFor(album: Album): string | null {
+    return album.coverPlaceholder ?? libraryStore.getCoverPlaceholder(album.thumbKey);
+  }
+
+  function placeholderStyle(album: Album): string | undefined {
+    const uri = placeholderFor(album);
+    return uri ? `url("${uri}")` : undefined;
   }
 
   function handleDownloadToggle(e: MouseEvent, album: Album) {
@@ -225,100 +289,108 @@
         </p>
       </div>
     {:else}
-      <div
-        bind:this={gridEl}
-        class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5"
-        style:padding-top="{padTop}px"
-        style:padding-bottom="{padBottom}px"
-      >
-        {#each visibleAlbums as album, i (album.ratingKey)}
-          {@const coverUrl = coverFor(album)}
-          <article
-            onmouseenter={() => {
-              if (!isScrolling) uiStore.cursorIndex = startIdx + i;
-            }}
-            class="limusc-draggable group relative flex flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {uiStore.cursorIndex === (startIdx + i)
-              ? 'bg-[var(--surface)]'
-              : 'border-[var(--outline-variant)] bg-[var(--surface-low)] hover:border-[var(--outline)] focus-within:border-[var(--outline)]'}"
-            style:border-color={uiStore.cursorIndex === (startIdx + i) ? 'var(--accent)' : undefined}
+      <div bind:this={gridEl} class="relative w-full" style:height="{totalHeight}px">
+        {#each poolRows as row (row.slot)}
+          <div
+            class="limusc-grid-row absolute top-0 right-0 left-0 grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5"
+            style:transform="translate3d(0, {row.rowIdx * rowH}px, 0)"
           >
-            <button
-              type="button"
-              aria-label={t('view.openAlbum', { title: album.title, artist: album.artistName })}
-              onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'album', album })}
-              onclick={() => {
-                if (dragStore.consumeRecentDrag()) return;
-                openAlbum(album, (startIdx + i));
-              }}
-              oncontextmenu={(e) => {
-                e.preventDefault();
-                uiStore.cursorIndex = (startIdx + i);
-                uiStore.openActionMenu({ kind: 'album', album, x: e.clientX, y: e.clientY });
-              }}
-              class="flex flex-1 cursor-pointer flex-col text-left"
-            >
-              <div class="relative aspect-square w-full overflow-hidden rounded-[2px] bg-[var(--surface-high)] {album.thumbKey ? 'limusc-skeleton' : ''}">
-                {#if coverUrl}
-                  <img
-                    use:coverImg
-                    src={coverUrl}
-                    alt={album.title}
-                    width="240"
-                    height="240"
-                    loading="lazy"
-                    decoding="async"
-                    draggable="false"
-                    class="limusc-cover-img h-full w-full object-cover"
-                  />
-                {:else if !album.thumbKey}
-                  <div class="flex h-full w-full items-center justify-center bg-[var(--surface-high)] text-[var(--outline)]">
-                    <Icon name="disc" size={32} />
-                  </div>
-                {/if}
-              </div>
-
-              <div class="mt-2.5 flex w-full min-w-0 flex-1 flex-col">
-                <div class="h-[19px] truncate font-[var(--font-display)] text-[13.5px] leading-[19px] font-semibold text-[var(--on-surface)]">
-                  {album.title}
-                </div>
-                <div class="h-[17px] truncate text-[12px] leading-[17px] text-[var(--on-surface-muted)]">
-                  {album.artistName}
-                </div>
-
-                <div class="mt-2 flex h-[22px] items-center justify-between gap-2 whitespace-nowrap border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] limusc-mono-nums">
-                  <span class="flex shrink-0 items-center gap-1.5 text-[var(--on-surface-muted)]">
-                    <span>{album.year ?? '—'}</span>
-                    {#if authStore.hasBothProviders}
-                      <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase text-[var(--on-surface-muted)]">
-                        {album.provider === 'jellyfin' ? 'JF' : 'PX'}
-                      </span>
+            {#each row.cells as cell, colIdx (colIdx)}
+              <article
+                onmouseenter={() => {
+                  if (!isScrolling) uiStore.cursorIndex = cell.absIndex;
+                }}
+                class="limusc-grid-card limusc-draggable group relative flex flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {uiStore.cursorIndex === cell.absIndex
+                  ? 'bg-[var(--surface)]'
+                  : 'border-[var(--outline-variant)] bg-[var(--surface-low)] hover:border-[var(--outline)] focus-within:border-[var(--outline)]'}"
+                style:border-color={uiStore.cursorIndex === cell.absIndex ? 'var(--accent)' : undefined}
+              >
+                <button
+                  type="button"
+                  aria-label={t('view.openAlbum', { title: cell.album.title, artist: cell.album.artistName })}
+                  onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'album', album: cell.album })}
+                  onclick={() => {
+                    if (dragStore.consumeRecentDrag()) return;
+                    openAlbum(cell.album, cell.absIndex);
+                  }}
+                  oncontextmenu={(e) => {
+                    e.preventDefault();
+                    uiStore.cursorIndex = cell.absIndex;
+                    uiStore.openActionMenu({ kind: 'album', album: cell.album, x: e.clientX, y: e.clientY });
+                  }}
+                  class="flex flex-1 cursor-pointer flex-col text-left"
+                >
+                  <div
+                    class="limusc-cover-box relative aspect-square w-full overflow-hidden rounded-[2px] bg-[var(--surface-high)]"
+                    style:background-image={placeholderStyle(cell.album)}
+                  >
+                    {#if cell.album.thumbKey || cell.album.coverPath}
+                      <img
+                        {@attach coverImg({
+                          key: cell.album.ratingKey,
+                          src: coverFor(cell.album),
+                          paused: fastScrolling,
+                          hasThumb: Boolean(cell.album.thumbKey),
+                          hasPlaceholder: Boolean(placeholderFor(cell.album)),
+                        })}
+                        alt={cell.album.title}
+                        width="240"
+                        height="240"
+                        decoding="async"
+                        draggable="false"
+                        class="limusc-cover-img h-full w-full object-cover"
+                      />
+                    {:else}
+                      <div class="flex h-full w-full items-center justify-center bg-[var(--surface-high)] text-[var(--outline)]">
+                        <Icon name="disc" size={32} />
+                      </div>
                     {/if}
-                  </span>
-                  {#if playingAlbumKey === album.ratingKey}
-                    <span class="truncate font-semibold" style:color="var(--accent)">{t('view.playingBadge')}</span>
-                  {:else if album.isDownloaded}
-                    <span class="truncate text-[var(--secondary)]">{t('view.localBadge')}</span>
-                  {:else}
-                    <span class="truncate text-[var(--on-surface-muted)]">{formatBitDepthRate(album.codecSummary)}</span>
-                  {/if}
-                </div>
-              </div>
-            </button>
+                  </div>
 
-            <button
-              type="button"
-              data-no-drag
-              onclick={(e) => handleDownloadToggle(e, album)}
-              aria-label={album.isDownloaded ? t('view.removeDownload', { title: album.title }) : t('view.downloadTitle', { title: album.title })}
-              title={album.isDownloaded ? t('view.downloadedTooltip') : t('view.downloadAlbumTooltip')}
-              class="absolute top-4 right-4 z-10 flex min-h-6 min-w-6 items-center justify-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[10.5px] font-medium limusc-mono-nums transition-opacity {album.isDownloaded || album.downloadedCount > 0
-                ? 'border-[var(--tertiary)] bg-[var(--tertiary)] text-[var(--tertiary-on)] opacity-100'
-                : 'border-[var(--outline-variant)] bg-[var(--surface-dim)]/95 text-[var(--on-surface)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'}"
-            >
-              <Icon name={album.isDownloaded ? 'check' : 'download'} size={10} />
-              <span>d</span>
-            </button>
-          </article>
+                  <div class="mt-2.5 flex w-full min-w-0 flex-1 flex-col">
+                    <div class="h-[19px] truncate font-[var(--font-display)] text-[13.5px] leading-[19px] font-semibold text-[var(--on-surface)]">
+                      {cell.album.title}
+                    </div>
+                    <div class="h-[17px] truncate text-[12px] leading-[17px] text-[var(--on-surface-muted)]">
+                      {cell.album.artistName}
+                    </div>
+
+                    <div class="mt-2 flex h-[22px] items-center justify-between gap-2 whitespace-nowrap border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] limusc-mono-nums">
+                      <span class="flex shrink-0 items-center gap-1.5 text-[var(--on-surface-muted)]">
+                        <span>{cell.album.year ?? '—'}</span>
+                        {#if authStore.hasBothProviders}
+                          <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase text-[var(--on-surface-muted)]">
+                            {cell.album.provider === 'jellyfin' ? 'JF' : 'PX'}
+                          </span>
+                        {/if}
+                      </span>
+                      {#if playingAlbumKey === cell.album.ratingKey}
+                        <span class="truncate font-semibold" style:color="var(--accent)">{t('view.playingBadge')}</span>
+                      {:else if cell.album.isDownloaded}
+                        <span class="truncate text-[var(--secondary)]">{t('view.localBadge')}</span>
+                      {:else}
+                        <span class="truncate text-[var(--on-surface-muted)]">{formatBitDepthRate(cell.album.codecSummary)}</span>
+                      {/if}
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  data-no-drag
+                  onclick={(e) => handleDownloadToggle(e, cell.album)}
+                  aria-label={cell.album.isDownloaded ? t('view.removeDownload', { title: cell.album.title }) : t('view.downloadTitle', { title: cell.album.title })}
+                  title={cell.album.isDownloaded ? t('view.downloadedTooltip') : t('view.downloadAlbumTooltip')}
+                  class="absolute top-4 right-4 z-10 flex min-h-6 min-w-6 items-center justify-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[10.5px] font-medium limusc-mono-nums transition-opacity {cell.album.isDownloaded || cell.album.downloadedCount > 0
+                    ? 'border-[var(--tertiary)] bg-[var(--tertiary)] text-[var(--tertiary-on)] opacity-100'
+                    : 'border-[var(--outline-variant)] bg-[var(--surface-dim)]/95 text-[var(--on-surface)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'}"
+                >
+                  <Icon name={cell.album.isDownloaded ? 'check' : 'download'} size={10} />
+                  <span>d</span>
+                </button>
+              </article>
+            {/each}
+          </div>
         {/each}
       </div>
     {/if}

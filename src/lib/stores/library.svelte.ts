@@ -14,6 +14,7 @@ class LibraryStore {
   selectedPlaylist = $state<Playlist | null>(null);
   selectedPlaylistTracks = $state<Track[]>([]);
   coverUrls = new SvelteMap<string, string>();
+  coverPlaceholders = new SvelteMap<string, string>();
   searchResults = $state<SearchResults>({ artists: [], albums: [], tracks: [], playlists: [] });
   albumsLoading = $state(false);
   artistsLoading = $state(false);
@@ -32,7 +33,7 @@ class LibraryStore {
   private readonly maxPendingCovers = 48;
   private readonly failedCoverTtlMs = 60_000;
   private inflightCovers = new Set<string>();
-  private pendingCoverQueue: string[] = [];
+  private pendingCoverQueue: Array<{ cacheKey: string; thumbKey: string; size: number }> = [];
   private pendingCoverSet = new Set<string>();
   private failedCovers = new Map<string, number>();
   private activeLoads = 0;
@@ -78,7 +79,13 @@ class LibraryStore {
     this.albumsError = null;
     this.failedCovers.clear();
     try {
-      this.albums = await api.getAlbums(artistRatingKey, this.activeProviderParam());
+      const albums = await api.getAlbums(artistRatingKey, this.activeProviderParam());
+      for (const a of albums) {
+        if (a.thumbKey && a.coverPlaceholder) {
+          this.coverPlaceholders.set(a.thumbKey, a.coverPlaceholder);
+        }
+      }
+      this.albums = albums;
       this.error = null;
     } catch (e) {
       const msg = extractErrorMessage(e);
@@ -176,57 +183,94 @@ class LibraryStore {
     }
   }
 
-  getCoverUrl(coverPath: string | null | undefined, thumbKey: string | null | undefined): string | null {
+  applyPlaceholders(batch: Record<string, string>) {
+    for (const [thumbKey, dataUri] of Object.entries(batch)) {
+      if (dataUri) {
+        this.coverPlaceholders.set(thumbKey, dataUri);
+      }
+    }
+  }
+
+  getCoverPlaceholder(thumbKey: string | null | undefined): string | null {
+    if (!thumbKey) return null;
+    return this.coverPlaceholders.get(thumbKey) ?? null;
+  }
+
+  private coverCacheKey(thumbKey: string, size: number): string {
+    return size <= 256 ? thumbKey : `${thumbKey}@${size}`;
+  }
+
+  peekCoverUrl(
+    coverPath: string | null | undefined,
+    thumbKey: string | null | undefined,
+    size = 240,
+  ): string | null {
     if (coverPath) {
       return api.filePathToAssetUrl(coverPath);
     }
     if (!thumbKey) return null;
-    const cached = this.coverUrls.get(thumbKey);
+    return this.coverUrls.get(this.coverCacheKey(thumbKey, size)) ?? null;
+  }
+
+  getCoverUrl(
+    coverPath: string | null | undefined,
+    thumbKey: string | null | undefined,
+    size = 240,
+  ): string | null {
+    if (coverPath) {
+      return api.filePathToAssetUrl(coverPath);
+    }
+    if (!thumbKey) return null;
+    const cacheKey = this.coverCacheKey(thumbKey, size);
+    const cached = this.coverUrls.get(cacheKey);
     if (cached) return cached;
-    const failedUntil = this.failedCovers.get(thumbKey);
+    const failedUntil = this.failedCovers.get(cacheKey);
     if (failedUntil !== undefined) {
       if (Date.now() < failedUntil) return null;
-      this.failedCovers.delete(thumbKey);
+      this.failedCovers.delete(cacheKey);
     }
-    if (!this.inflightCovers.has(thumbKey)) {
-      this.enqueueCover(thumbKey);
+    if (!this.inflightCovers.has(cacheKey)) {
+      this.enqueueCover(cacheKey, thumbKey, size);
     }
     return null;
   }
 
-  private enqueueCover(thumbKey: string) {
-    if (this.pendingCoverSet.has(thumbKey)) {
-      const idx = this.pendingCoverQueue.indexOf(thumbKey);
+  private enqueueCover(cacheKey: string, thumbKey: string, size: number) {
+    if (this.pendingCoverSet.has(cacheKey)) {
+      const idx = this.pendingCoverQueue.findIndex((j) => j.cacheKey === cacheKey);
       if (idx !== -1) this.pendingCoverQueue.splice(idx, 1);
     } else {
-      this.pendingCoverSet.add(thumbKey);
+      this.pendingCoverSet.add(cacheKey);
     }
-    this.pendingCoverQueue.push(thumbKey);
+    this.pendingCoverQueue.push({ cacheKey, thumbKey, size });
     while (this.pendingCoverQueue.length > this.maxPendingCovers) {
       const evicted = this.pendingCoverQueue.shift();
-      if (evicted !== undefined) this.pendingCoverSet.delete(evicted);
+      if (evicted !== undefined) this.pendingCoverSet.delete(evicted.cacheKey);
     }
     this.pumpCoverQueue();
   }
 
   private pumpCoverQueue() {
     while (this.inflightCovers.size < this.maxCoverConcurrency && this.pendingCoverQueue.length > 0) {
-      const thumbKey = this.pendingCoverQueue.pop()!;
-      this.pendingCoverSet.delete(thumbKey);
-      this.inflightCovers.add(thumbKey);
+      const job = this.pendingCoverQueue.pop()!;
+      this.pendingCoverSet.delete(job.cacheKey);
+      this.inflightCovers.add(job.cacheKey);
       api
-        .getCoverPath(thumbKey, 400)
-        .then((localPath) => {
-          const url = api.filePathToAssetUrl(localPath);
+        .getCoverPath(job.thumbKey, job.size)
+        .then((asset) => {
+          const url = api.filePathToAssetUrl(asset.path);
           if (url) {
-            this.coverUrls.set(thumbKey, url);
+            this.coverUrls.set(job.cacheKey, url);
+          }
+          if (asset.placeholder) {
+            this.coverPlaceholders.set(job.thumbKey, asset.placeholder);
           }
         })
         .catch(() => {
-          this.failedCovers.set(thumbKey, Date.now() + this.failedCoverTtlMs);
+          this.failedCovers.set(job.cacheKey, Date.now() + this.failedCoverTtlMs);
         })
         .finally(() => {
-          this.inflightCovers.delete(thumbKey);
+          this.inflightCovers.delete(job.cacheKey);
           this.pumpCoverQueue();
         });
     }
