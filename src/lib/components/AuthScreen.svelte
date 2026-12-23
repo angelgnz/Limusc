@@ -45,9 +45,9 @@
     <div class="flex items-center gap-2.5">
       <span class="h-3 w-3 rounded-[2px]" style:background-color="var(--accent)"></span>
       <h1 class="font-[var(--font-display)] text-[20px] font-bold tracking-[0.04em] text-[var(--on-surface)]">
-        TONO
+        LIMUSC
       </h1>
-      <span class="text-[11px] text-[var(--outline)] tono-mono-nums">Plex · Gapless · Linux</span>
+      <span class="text-[11px] text-[var(--outline)] limusc-mono-nums">Plex · Gapless · Linux</span>
     </div>
 
     <p class="mt-2 text-[13px] text-[var(--on-surface-muted)]">
@@ -143,11 +143,11 @@
                 >
                   <div>
                     <div class="text-[13px] font-medium text-[var(--on-surface)]">{srv.name}</div>
-                    <div class="text-[11px] text-[var(--on-surface-muted)] tono-mono-nums">
+                    <div class="text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
                       {srv.isLocal ? 'Conexión local prioritaria' : srv.isRelay ? 'Relay remoto' : 'Remoto directo'}
                     </div>
                   </div>
-                  <span class="text-[11px] text-[var(--secondary)] tono-mono-nums">
+                  <span class="text-[11px] text-[var(--secondary)] limusc-mono-nums">
                     Conectar
                   </span>
                 </button>

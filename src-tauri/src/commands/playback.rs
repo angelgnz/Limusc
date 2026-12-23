@@ -74,6 +74,96 @@ pub async fn enqueue_track(
 }
 
 #[tauri::command]
+pub async fn play_playlist(
+    state: State<'_, AppState>,
+    playlist_rating_key: String,
+    start_index: Option<usize>,
+) -> AppResult<()> {
+    let tracks = state.plex.get_playlist_tracks(&playlist_rating_key).await?;
+    state.audio.send(AudioCommand::PlayQueue {
+        tracks,
+        start_index: start_index.unwrap_or(0),
+    })
+}
+
+#[tauri::command]
+pub async fn enqueue_tracks(
+    state: State<'_, AppState>,
+    tracks: Vec<Track>,
+    play_next: Option<bool>,
+    insert_at: Option<usize>,
+) -> AppResult<()> {
+    state.audio.send(AudioCommand::EnqueueTracks {
+        tracks,
+        play_next: play_next.unwrap_or(false),
+        insert_at,
+    })
+}
+
+#[tauri::command]
+pub async fn enqueue_album(
+    state: State<'_, AppState>,
+    album_rating_key: String,
+    play_next: Option<bool>,
+    insert_at: Option<usize>,
+) -> AppResult<()> {
+    let tracks = if state.plex.is_offline_only().await {
+        state.db.get_downloaded_album_tracks(&album_rating_key)?
+    } else {
+        match state.plex.get_album_tracks(&album_rating_key).await {
+            Ok(t) => t,
+            Err(err) => {
+                let local = state.db.get_downloaded_album_tracks(&album_rating_key)?;
+                if !local.is_empty() {
+                    local
+                } else {
+                    return Err(err);
+                }
+            }
+        }
+    };
+    state.audio.send(AudioCommand::EnqueueTracks {
+        tracks,
+        play_next: play_next.unwrap_or(false),
+        insert_at,
+    })
+}
+
+#[tauri::command]
+pub async fn enqueue_playlist(
+    state: State<'_, AppState>,
+    playlist_rating_key: String,
+    play_next: Option<bool>,
+    insert_at: Option<usize>,
+) -> AppResult<()> {
+    let tracks = state.plex.get_playlist_tracks(&playlist_rating_key).await?;
+    state.audio.send(AudioCommand::EnqueueTracks {
+        tracks,
+        play_next: play_next.unwrap_or(false),
+        insert_at,
+    })
+}
+
+#[tauri::command]
+pub async fn remove_queue_item(state: State<'_, AppState>, index: usize) -> AppResult<()> {
+    state.audio.send(AudioCommand::RemoveQueueItem(index))
+}
+
+#[tauri::command]
+pub async fn reorder_queue_item(
+    state: State<'_, AppState>,
+    from: usize,
+    to: usize,
+) -> AppResult<()> {
+    state.audio.send(AudioCommand::ReorderQueueItem { from, to })
+}
+
+#[tauri::command]
+pub async fn clear_upcoming_queue(state: State<'_, AppState>) -> AppResult<()> {
+    state.audio.send(AudioCommand::ClearUpcoming)
+}
+
+#[tauri::command]
 pub async fn toggle_pause(state: State<'_, AppState>) -> AppResult<()> {
     state.audio.send(AudioCommand::TogglePause)
 }

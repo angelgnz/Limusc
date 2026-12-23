@@ -7,7 +7,7 @@ import type {
   TrackChangedEvent,
 } from '../types';
 
-export interface TonoEventHandlers {
+export interface LimuscEventHandlers {
   onPlaybackState?: (snap: PlaybackStateSnapshot) => void;
   onPlaybackProgress?: (ev: PlaybackProgressEvent) => void;
   onTrackChanged?: (ev: TrackChangedEvent) => void;
@@ -16,7 +16,7 @@ export interface TonoEventHandlers {
   onConnectionStatus?: (ev: ConnectionStatusEvent) => void;
 }
 
-export async function subscribeTonoEvents(handlers: TonoEventHandlers): Promise<() => void> {
+export async function subscribeLimuscEvents(handlers: LimuscEventHandlers): Promise<() => void> {
   const unlisteners: UnlistenFn[] = [];
 
   if (handlers.onPlaybackState) {

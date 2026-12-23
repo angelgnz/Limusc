@@ -325,7 +325,7 @@ pub struct SystemPalette {
 impl Default for SystemPalette {
     fn default() -> Self {
         Self {
-            name: "Tono Slate".to_string(),
+            name: "Limusc Slate".to_string(),
             source_path: String::new(),
             exists: false,
             primary: "#A8B5C4".to_string(),

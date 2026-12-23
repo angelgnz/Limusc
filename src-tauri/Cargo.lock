@@ -2017,6 +2017,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "limusc"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "futures-util",
+ "libc",
+ "libmpv2",
+ "mpris-server",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-opener",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "urlencoding",
+ "uuid",
+]
+
+[[package]]
 name = "link-section"
 version = "0.19.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4075,29 +4099,6 @@ name = "toml_writer"
 version = "1.2.0+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
-
-[[package]]
-name = "tono"
-version = "0.1.0"
-dependencies = [
- "dirs",
- "futures-util",
- "libmpv2",
- "mpris-server",
- "reqwest",
- "rusqlite",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-opener",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "urlencoding",
- "uuid",
-]
 
 [[package]]
 name = "tower"

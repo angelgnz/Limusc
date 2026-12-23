@@ -18,7 +18,7 @@
     | { kind: 'album'; album: Album }
     | { kind: 'track'; track: Track }
     | { kind: 'playlist'; playlist: Playlist }
-    | { kind: 'action'; id: 'reload-palette' | 'toggle-mini' | 'toggle-offline'; label: string; hint: string };
+    | { kind: 'action'; id: 'toggle-mini'; label: string; hint: string };
 
   let items = $derived.by<PaletteItem[]>(() => {
     const out: PaletteItem[] = [];
@@ -40,12 +40,6 @@
       }
     }
 
-    out.push({
-      kind: 'action',
-      id: 'reload-palette',
-      label: `Recargar paleta externa: ${themeStore.palettePath}`,
-      hint: 'CSS Variables Live',
-    });
     out.push({
       kind: 'action',
       id: 'toggle-mini',
@@ -101,10 +95,6 @@
       void libraryStore.openPlaylist(item.playlist);
       uiStore.navigate('playlist-detail');
       uiStore.closePalette();
-    } else if (item.id === 'reload-palette') {
-      void themeStore.setMode('system');
-      uiStore.showToast(`Paleta recargada desde ${themeStore.palettePath}`);
-      uiStore.closePalette();
     } else if (item.id === 'toggle-mini') {
       void uiStore.toggleMiniPlayer();
       uiStore.closePalette();
@@ -150,7 +140,7 @@
     if (pressedOutside && isOutside(e) && dialogEl) dialogEl.close();
   }}
   onkeydown={handlePaletteKey}
-  class="tono-dialog"
+  class="limusc-dialog"
 >
   <h1 id="palette-heading" class="sr-only">Paleta de comandos</h1>
 
@@ -168,14 +158,14 @@
     <button
       type="button"
       onclick={() => dialogEl?.close()}
-      class="tono-kbd shrink-0 cursor-pointer hover:border-[var(--outline)]"
+      class="limusc-kbd shrink-0 cursor-pointer hover:border-[var(--outline)]"
     >
       Esc
     </button>
   </div>
 
   <div class="max-h-[380px] overflow-y-auto p-2">
-    <div class="flex items-center justify-between px-2 py-1 text-[10.5px] font-medium tracking-[0.06em] text-[var(--outline)] uppercase tono-mono-nums">
+    <div class="flex items-center justify-between px-2 py-1 text-[10.5px] font-medium tracking-[0.06em] text-[var(--outline)] uppercase limusc-mono-nums">
       <span>Coincidencias</span>
       <span>{items.length} resultados</span>
     </div>
@@ -214,14 +204,14 @@
               </div>
               <div class="flex shrink-0 items-center gap-2">
                 {#if active}
-                  <span class="rounded-[3px] bg-[var(--tertiary)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--tertiary-on)] tono-mono-nums">
+                  <span class="rounded-[3px] bg-[var(--tertiary)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--tertiary-on)] limusc-mono-nums">
                     d · offline
                   </span>
-                  <span class="rounded-[3px] bg-[var(--primary)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--on-primary)] tono-mono-nums">
+                  <span class="rounded-[3px] bg-[var(--primary)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--on-primary)] limusc-mono-nums">
                     Enter
                   </span>
                 {:else}
-                  <span class="text-[11px] text-[var(--outline)] tono-mono-nums">
+                  <span class="text-[11px] text-[var(--outline)] limusc-mono-nums">
                     {formatBitDepthRate(item.album.codecSummary)}
                   </span>
                 {/if}
@@ -238,7 +228,7 @@
                   </div>
                 </div>
               </div>
-              <span class="shrink-0 text-[11px] text-[var(--secondary)] tono-mono-nums">
+              <span class="shrink-0 text-[11px] text-[var(--secondary)] limusc-mono-nums">
                 {item.track.isLocal ? 'Local' : 'Direct'}
               </span>
             {:else if item.kind === 'playlist'}
@@ -259,7 +249,7 @@
                 <Icon name="refresh" size={13} class="shrink-0 text-[var(--on-surface-muted)]" />
                 <span class="truncate text-[12px] text-[var(--on-surface)]">{item.label}</span>
               </div>
-              <span class="shrink-0 text-[10.5px] text-[var(--outline)] tono-mono-nums">{item.hint}</span>
+              <span class="shrink-0 text-[10.5px] text-[var(--outline)] limusc-mono-nums">{item.hint}</span>
             {/if}
           </button>
         </li>
@@ -269,12 +259,12 @@
 
   <div class="flex items-center justify-between border-t border-[var(--outline-variant)] bg-[var(--surface-dim)] px-3.5 py-2 text-[11px] text-[var(--on-surface-muted)]">
     <div class="flex items-center gap-2.5">
-      <span class="flex items-center gap-1"><span class="tono-kbd">j/k</span> navegar</span>
-      <span class="flex items-center gap-1"><span class="tono-kbd">Enter</span> reproducir</span>
-      <span class="flex items-center gap-1"><span class="tono-kbd">d</span> descarga</span>
+      <span class="flex items-center gap-1"><span class="limusc-kbd">j/k</span> navegar</span>
+      <span class="flex items-center gap-1"><span class="limusc-kbd">Enter</span> reproducir</span>
+      <span class="flex items-center gap-1"><span class="limusc-kbd">d</span> descarga</span>
     </div>
-    <span class="tono-mono-nums text-[var(--outline)]">
-      {themeStore.mode === 'system' ? 'Modo Sistema activo' : 'Modo Carátula activo'}
+    <span class="limusc-mono-nums text-[var(--outline)]">
+      Tema {themeStore.modeLabel} · {themeStore.scheme === 'light' ? 'Light' : 'Dark'}
     </span>
   </div>
 </dialog>

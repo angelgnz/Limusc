@@ -38,6 +38,34 @@ pub async fn remove_download(
 }
 
 #[tauri::command]
+pub async fn download_playlist(
+    state: State<'_, AppState>,
+    playlist_rating_key: String,
+) -> AppResult<usize> {
+    let tracks = state.plex.get_playlist_tracks(&playlist_rating_key).await?;
+    let count = tracks.len();
+    for track in tracks {
+        state.downloads.enqueue_track(track, None)?;
+    }
+    Ok(count)
+}
+
+#[tauri::command]
+pub async fn remove_playlist_downloads(
+    state: State<'_, AppState>,
+    playlist_rating_key: String,
+) -> AppResult<u64> {
+    let tracks = state.plex.get_playlist_tracks(&playlist_rating_key).await?;
+    let mut removed = 0u64;
+    for track in tracks {
+        if state.db.delete_downloaded_track(&track.rating_key)?.is_some() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+#[tauri::command]
 pub async fn list_downloads(state: State<'_, AppState>) -> AppResult<Vec<DownloadedTrackRecord>> {
     state.db.list_downloaded_tracks()
 }

@@ -1,13 +1,13 @@
 [package]
-name = "tono"
+name = "limusc"
 version = "0.1.0"
-description = "Cliente nativo ligero de música para Plex en Linux con reproducción gapless y descargas explícitas"
-authors = ["Tono"]
+description = "Limusc — Libre / Linux Music Client para Plex con reproducción gapless y descargas explícitas"
+authors = ["Limusc"]
 edition = "2021"
 rust-version = "1.82"
 
 [lib]
-name = "tono_lib"
+name = "limusc_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
@@ -34,3 +34,6 @@ dirs = "7"
 urlencoding = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

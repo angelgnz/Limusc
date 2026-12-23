@@ -17,11 +17,11 @@
   }
 </script>
 
-<div class="flex h-full w-full flex-col justify-between bg-[var(--bg-tint)] p-3 tono-morph">
+<div class="flex h-full w-full flex-col justify-between bg-[var(--bg-tint)] p-3 limusc-morph">
   <div data-tauri-drag-region class="flex items-center justify-between gap-2">
-    <div class="flex items-center gap-1.5 text-[10.5px] text-[var(--on-surface-muted)] tono-mono-nums">
+    <div class="flex items-center gap-1.5 text-[10.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
       <span class="h-2 w-2 rounded-[1px]" style:background-color="var(--accent)"></span>
-      <span class="font-semibold text-[var(--on-surface)]">TONO</span>
+      <span class="font-semibold text-[var(--on-surface)]">LIMUSC</span>
       {#if track}
         <span>· {formatSpecsShort(track.specs)}</span>
       {/if}
@@ -43,7 +43,7 @@
         onclick={() => uiStore.toggleMiniPlayer()}
         aria-label="Volver a vista completa"
         title="Vista completa (Ctrl+M)"
-        class="rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px] text-[var(--on-surface)] tono-mono-nums hover:border-[var(--outline)]"
+        class="rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px] text-[var(--on-surface)] limusc-mono-nums hover:border-[var(--outline)]"
       >
         Expandir
       </button>
@@ -66,7 +66,7 @@
         {track?.title ?? 'Sin pista activa'}
       </div>
       <div class="truncate text-[12px] text-[var(--on-surface-muted)]">
-        {track ? `${track.artistName} · ${track.albumTitle}` : 'Tono Mini-Player'}
+        {track ? `${track.artistName} · ${track.albumTitle}` : 'Limusc Mini-Player'}
       </div>
       <div class="mt-2 flex items-center gap-2">
         <button
@@ -95,7 +95,7 @@
         >
           <Icon name="next" size={12} />
         </button>
-        <span class="ml-auto text-[11px] text-[var(--on-surface-muted)] tono-mono-nums">
+        <span class="ml-auto text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
           {formatTimeMs(playbackStore.snapshot.positionMs)} / {formatTimeMs(playbackStore.snapshot.durationMs)}
         </span>
       </div>
@@ -121,7 +121,7 @@
       ></div>
     </div>
 
-    <div class="flex items-center justify-between truncate text-[10.5px] text-[var(--on-surface-muted)] tono-mono-nums">
+    <div class="flex items-center justify-between truncate text-[10.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
       <span class="truncate">
         {playbackStore.nextTrack ? `Sig: ${playbackStore.nextTrack.title}` : 'Fin de cola'}
       </span>

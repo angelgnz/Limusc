@@ -50,8 +50,21 @@ export const playTrack = (track: Track, queue?: Track[], startIndex?: number) =>
   invoke<void>('play_track', { track, queue: queue ?? null, startIndex: startIndex ?? null });
 export const playAlbum = (albumRatingKey: string, startIndex = 0, shuffle = false) =>
   invoke<void>('play_album', { albumRatingKey, startIndex, shuffle });
+export const playPlaylist = (playlistRatingKey: string, startIndex = 0) =>
+  invoke<void>('play_playlist', { playlistRatingKey, startIndex });
 export const enqueueTrack = (track: Track, playNext = false) =>
   invoke<void>('enqueue_track', { track, playNext });
+export const enqueueTracks = (tracks: Track[], playNext = false, insertAt?: number) =>
+  invoke<void>('enqueue_tracks', { tracks, playNext, insertAt: insertAt ?? null });
+export const enqueueAlbum = (albumRatingKey: string, playNext = false, insertAt?: number) =>
+  invoke<void>('enqueue_album', { albumRatingKey, playNext, insertAt: insertAt ?? null });
+export const enqueuePlaylist = (playlistRatingKey: string, playNext = false, insertAt?: number) =>
+  invoke<void>('enqueue_playlist', { playlistRatingKey, playNext, insertAt: insertAt ?? null });
+export const removeQueueItem = (index: number) =>
+  invoke<void>('remove_queue_item', { index });
+export const reorderQueueItem = (from: number, to: number) =>
+  invoke<void>('reorder_queue_item', { from, to });
+export const clearUpcomingQueue = () => invoke<void>('clear_upcoming_queue');
 export const togglePause = () => invoke<void>('toggle_pause');
 export const nextTrack = () => invoke<void>('next_track');
 export const prevTrack = () => invoke<void>('prev_track');
@@ -64,8 +77,12 @@ export const getPlaybackState = () => invoke<PlaybackStateSnapshot>('get_playbac
 export const downloadTrack = (track: Track, album?: Album) =>
   invoke<void>('download_track', { track, album: album ?? null });
 export const downloadAlbum = (album: Album) => invoke<number>('download_album', { album });
+export const downloadPlaylist = (playlistRatingKey: string) =>
+  invoke<number>('download_playlist', { playlistRatingKey });
 export const removeDownload = (ratingKey: string, isAlbum = false) =>
   invoke<number>('remove_download', { ratingKey, isAlbum });
+export const removePlaylistDownloads = (playlistRatingKey: string) =>
+  invoke<number>('remove_playlist_downloads', { playlistRatingKey });
 export const listDownloads = () => invoke<DownloadedTrackRecord[]>('list_downloads');
 export const listDownloadedAlbums = () => invoke<Album[]>('list_downloaded_albums');
 export const getDiskUsage = () => invoke<DiskUsageStats>('get_disk_usage');

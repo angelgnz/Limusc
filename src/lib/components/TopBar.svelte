@@ -2,7 +2,6 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { authStore } from '../stores/auth.svelte';
   import { playbackStore } from '../stores/playback.svelte';
-  import { themeStore } from '../stores/theme.svelte';
   import { uiStore } from '../stores/ui.svelte';
   import Icon from './Icon.svelte';
 
@@ -33,13 +32,13 @@
   <div class="flex min-w-0 items-center gap-3">
     <div class="flex items-center gap-2 pr-1">
       <span
-        class="inline-block h-2 w-2 rounded-[1px] tono-morph"
+        class="inline-block h-2 w-2 rounded-[1px] limusc-morph"
         style:background-color="var(--accent)"
       ></span>
       <span class="font-[var(--font-display)] text-[13px] font-bold tracking-[0.06em] text-[var(--on-surface)]">
-        TONO
+        LIMUSC
       </span>
-      <span class="hidden text-[11px] text-[var(--on-surface-muted)] tono-mono-nums sm:inline">
+      <span class="hidden text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums sm:inline">
         v0.1.0 · tauri
       </span>
     </div>
@@ -73,38 +72,11 @@
         <Icon name="search" size={13} />
         <span class="truncate">Saltar a artista o álbum...</span>
       </span>
-      <span class="tono-kbd shrink-0">Ctrl+K</span>
+      <span class="limusc-kbd shrink-0">Ctrl+K</span>
     </button>
 
     <div
-      class="hidden items-center rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-0.5 lg:flex"
-      role="group"
-      aria-label="Modo de tema camaleónico"
-    >
-      <button
-        type="button"
-        onclick={() => themeStore.setMode('cover')}
-        class="flex items-center gap-1.5 rounded-[3px] px-2 py-0.5 text-[11.5px] font-medium tono-morph {themeStore.mode === 'cover'
-          ? 'bg-[var(--accent)] text-[var(--accent-on)]'
-          : 'text-[var(--on-surface-muted)] hover:text-[var(--on-surface)]'}"
-      >
-        <Icon name="palette" size={12} />
-        Modo Carátula
-      </button>
-      <button
-        type="button"
-        onclick={() => themeStore.setMode('system')}
-        class="flex items-center gap-1.5 rounded-[3px] px-2 py-0.5 text-[11.5px] font-medium tono-morph {themeStore.mode === 'system'
-          ? 'bg-[var(--accent)] text-[var(--accent-on)]'
-          : 'text-[var(--on-surface-muted)] hover:text-[var(--on-surface)]'}"
-      >
-        <Icon name="refresh" size={12} />
-        Modo Sistema
-      </button>
-    </div>
-
-    <div
-      class="hidden items-center gap-1.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11px] text-[var(--on-surface-muted)] tono-mono-nums xl:flex"
+      class="hidden items-center gap-1.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums xl:flex"
       title={authStore.connectionStatus.serverName ?? 'Estado de sincronización'}
     >
       <span

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { libraryStore } from '../stores/library.svelte';
   import { playbackStore } from '../stores/playback.svelte';
-  import { themeStore } from '../stores/theme.svelte';
   import { uiStore } from '../stores/ui.svelte';
   import { formatSpecsShort, formatTimeMs } from '../utils/format';
   import Icon from './Icon.svelte';
@@ -26,7 +25,7 @@
   }
 </script>
 
-<footer class="relative shrink-0 border-t border-[var(--outline-variant)] bg-[var(--surface-tint)] tono-morph">
+<footer class="relative shrink-0 border-t border-[var(--outline-variant)] bg-[var(--surface-tint)] limusc-morph">
   <!-- Interactive 2px progress line along top edge -->
   <div
     role="slider"
@@ -73,7 +72,7 @@
               {track.title}
             </span>
             {#if playbackStore.snapshot.currentSource === 'local'}
-              <span class="shrink-0 rounded-[2px] border border-[var(--secondary-container)] bg-[var(--secondary-container)] px-1 py-0 text-[9.5px] text-[var(--on-secondary-container)] tono-mono-nums">
+              <span class="shrink-0 rounded-[2px] border border-[var(--secondary-container)] bg-[var(--secondary-container)] px-1 py-0 text-[9.5px] text-[var(--on-secondary-container)] limusc-mono-nums">
                 LOCAL
               </span>
             {/if}
@@ -102,7 +101,7 @@
         type="button"
         onclick={() => playbackStore.togglePause()}
         aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
-        class="flex h-9 w-9 items-center justify-center rounded-[4px] border border-transparent tono-morph"
+        class="flex h-9 w-9 items-center justify-center rounded-[4px] border border-transparent limusc-morph"
         style:background-color="var(--accent)"
         style:color="var(--accent-on)"
       >
@@ -132,7 +131,7 @@
         </button>
       {/if}
 
-      <div class="shrink-0 text-[12px] text-[var(--on-surface)] tono-mono-nums">
+      <div class="shrink-0 text-[12px] text-[var(--on-surface)] limusc-mono-nums">
         <span>{formatTimeMs(playbackStore.snapshot.positionMs)}</span>
         <span class="mx-1 text-[var(--outline)]">/</span>
         <span class="text-[var(--on-surface-muted)]">{formatTimeMs(playbackStore.snapshot.durationMs)}</span>
@@ -140,14 +139,10 @@
 
       {#if track}
         <span
-          class="hidden shrink-0 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-2 py-1 text-[11px] tono-mono-nums sm:inline-flex"
+          class="hidden shrink-0 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-2 py-1 text-[11px] limusc-mono-nums sm:inline-flex"
           style:color="var(--accent)"
         >
           {formatSpecsShort(track.specs)}
-        </span>
-      {:else if themeStore.mode === 'system' && themeStore.systemPalette}
-        <span class="hidden rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-2 py-1 text-[11px] text-[var(--on-surface-muted)] sm:inline-flex">
-          {themeStore.systemPalette.name}
         </span>
       {/if}
 
@@ -168,7 +163,7 @@
           aria-label="Volumen"
           value={playbackStore.snapshot.volume}
           oninput={(e) => playbackStore.setVolume(Number((e.currentTarget as HTMLInputElement).value))}
-          class="tono-range h-1 w-16 cursor-pointer"
+          class="limusc-range h-1 w-16 cursor-pointer"
         />
       </div>
     </div>

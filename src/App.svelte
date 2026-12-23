@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { subscribeTonoEvents } from './lib/api/events';
+  import { subscribeLimuscEvents } from './lib/api/events';
+  import ActionMenu from './lib/components/ActionMenu.svelte';
   import AlbumDetail from './lib/components/AlbumDetail.svelte';
   import AuthScreen from './lib/components/AuthScreen.svelte';
   import CommandPalette from './lib/components/CommandPalette.svelte';
+  import DragGhost from './lib/components/DragGhost.svelte';
   import Icon from './lib/components/Icon.svelte';
   import LibraryGrid from './lib/components/LibraryGrid.svelte';
   import MiniPlayer from './lib/components/MiniPlayer.svelte';
@@ -14,6 +16,7 @@
   import TopBar from './lib/components/TopBar.svelte';
   import { authStore } from './lib/stores/auth.svelte';
   import { downloadsStore } from './lib/stores/downloads.svelte';
+  import { dragStore } from './lib/stores/drag.svelte';
   import { libraryStore } from './lib/stores/library.svelte';
   import { playbackStore } from './lib/stores/playback.svelte';
   import { themeStore } from './lib/stores/theme.svelte';
@@ -27,7 +30,7 @@
   // Chameleon color extraction whenever the active track's cover changes
   $effect(() => {
     const track = playbackStore.currentTrack;
-    if (!track || themeStore.mode !== 'cover') return;
+    if (!track || themeStore.mode !== 'chameleon') return;
     const url = libraryStore.getCoverUrl(track.coverPath, track.thumbKey);
     if (url) {
       void themeStore.morphFromCover(url);
@@ -155,16 +158,24 @@
     }
   }
 
+  function handleGlobalContextMenu(e: MouseEvent) {
+    if (!e.defaultPrevented) {
+      uiStore.closeActionMenu();
+    }
+    e.preventDefault();
+  }
+
   onMount(() => {
     themeStore.applyToRoot();
     handleWindowResize();
     window.addEventListener('resize', handleWindowResize);
     window.addEventListener('keydown', handleGlobalKeydown);
+    window.addEventListener('contextmenu', handleGlobalContextMenu);
 
     let unlisten: (() => void) | undefined;
 
     (async () => {
-      unlisten = await subscribeTonoEvents({
+      unlisten = await subscribeLimuscEvents({
         onPlaybackState: (s) => playbackStore.applyState(s),
         onPlaybackProgress: (p) => playbackStore.applyProgress(p),
         onTrackChanged: (ev) => playbackStore.applyTrackChanged(ev),
@@ -188,6 +199,7 @@
     return () => {
       window.removeEventListener('resize', handleWindowResize);
       window.removeEventListener('keydown', handleGlobalKeydown);
+      window.removeEventListener('contextmenu', handleGlobalContextMenu);
       unlisten?.();
     };
   });
@@ -236,7 +248,7 @@
                     <span class="truncate text-[13px] font-medium text-[var(--on-surface)]">
                       {artist.title}
                     </span>
-                    <span class="text-[11px] text-[var(--on-surface-muted)] tono-mono-nums">
+                    <span class="text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
                       {artist.albumCount ?? '—'}
                     </span>
                   </button>
@@ -261,14 +273,20 @@
                   {#each libraryStore.playlists as pl (pl.ratingKey)}
                     <button
                       type="button"
+                      onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'playlist', playlist: pl })}
                       onclick={() => {
+                        if (dragStore.consumeRecentDrag()) return;
                         void libraryStore.openPlaylist(pl);
                         uiStore.navigate('playlist-detail');
                       }}
-                      class="flex items-center justify-between rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-3.5 py-2.5 text-left hover:border-[var(--accent)]"
+                      oncontextmenu={(e) => {
+                        e.preventDefault();
+                        uiStore.openActionMenu({ kind: 'playlist', playlist: pl, x: e.clientX, y: e.clientY });
+                      }}
+                      class="limusc-draggable flex items-center justify-between rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-3.5 py-2.5 text-left hover:border-[var(--accent)]"
                     >
                       <span class="font-medium text-[var(--on-surface)]">{pl.title}</span>
-                      <span class="text-[11.5px] text-[var(--on-surface-muted)] tono-mono-nums">
+                      <span class="text-[11.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
                         {pl.leafCount} pistas · {formatTimeMs(pl.durationMs)}
                       </span>
                     </button>
@@ -309,8 +327,23 @@
               {#each libraryStore.selectedPlaylistTracks as track, idx (track.ratingKey + '-' + idx)}
                 <button
                   type="button"
-                  onclick={() => playbackStore.playTrack(track, libraryStore.selectedPlaylistTracks, idx)}
-                  class="flex w-full items-center justify-between border-b border-[var(--outline-variant)]/50 px-2 py-2 text-left hover:bg-[var(--surface-low)]"
+                  onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'track', track })}
+                  onclick={() => {
+                    if (dragStore.consumeRecentDrag()) return;
+                    void playbackStore.playTrack(track, libraryStore.selectedPlaylistTracks, idx);
+                  }}
+                  oncontextmenu={(e) => {
+                    e.preventDefault();
+                    uiStore.openActionMenu({
+                      kind: 'track',
+                      track,
+                      queue: libraryStore.selectedPlaylistTracks,
+                      startIndex: idx,
+                      x: e.clientX,
+                      y: e.clientY,
+                    });
+                  }}
+                  class="limusc-draggable flex w-full items-center justify-between border-b border-[var(--outline-variant)]/50 px-2 py-2 text-left hover:bg-[var(--surface-low)]"
                 >
                   <div class="min-w-0">
                     <div class="truncate text-[13px] font-medium text-[var(--on-surface)]">{track.title}</div>
@@ -318,7 +351,7 @@
                       {track.artistName} · {track.albumTitle}
                     </div>
                   </div>
-                  <span class="shrink-0 text-[11px] text-[var(--on-surface-muted)] tono-mono-nums">
+                  <span class="shrink-0 text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
                     {formatTimeMs(track.durationMs)}
                   </span>
                 </button>
@@ -329,7 +362,7 @@
           {@const current = playbackStore.currentTrack}
           {@const cover = current ? libraryStore.getCoverUrl(current.coverPath, current.thumbKey) : null}
           <section
-            class="flex h-full flex-col items-center justify-center p-8 text-center tono-morph"
+            class="flex h-full flex-col items-center justify-center p-8 text-center limusc-morph"
             style:background="var(--bg-tint)"
           >
             {#if current}
@@ -348,13 +381,13 @@
               <div class="mt-1 text-[14px] text-[var(--on-surface-muted)]">
                 {current.artistName} · {current.albumTitle}
               </div>
-              <div class="mt-3 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1 text-[11.5px] tono-mono-nums" style:color="var(--accent)">
+              <div class="mt-3 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1 text-[11.5px] limusc-mono-nums" style:color="var(--accent)">
                 {formatSpecsDetail(current.specs)} · {playbackStore.snapshot.currentSource === 'local' ? 'Archivo Local' : 'Direct Play'} · Gapless
               </div>
             {:else}
               <Icon name="disc" size={44} class="text-[var(--outline)]" />
               <p class="mt-3 text-[14px] text-[var(--on-surface-muted)]">
-                Selecciona un álbum o usa <span class="tono-kbd">Ctrl+K</span> para reproducir.
+                Selecciona un álbum o usa <span class="limusc-kbd">Ctrl+K</span> para reproducir.
               </p>
             {/if}
           </section>
@@ -371,6 +404,8 @@
 {/if}
 
 <CommandPalette />
+<ActionMenu />
+<DragGhost />
 
 {#if uiStore.toast}
   <div

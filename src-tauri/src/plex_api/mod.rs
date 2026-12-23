@@ -16,7 +16,7 @@ use crate::models::{
     ConnectionStatusEvent, PlexConnection, PlexPinAuth, PlexPinPollResult, PlexServer, PlexSession,
 };
 
-const PLEX_PRODUCT: &str = "Tono";
+const PLEX_PRODUCT: &str = "Limusc";
 const PLEX_VERSION: &str = "0.1.0";
 const PLEX_PLATFORM: &str = "Linux";
 const PLEX_DEVICE: &str = "Linux Desktop";
@@ -111,7 +111,7 @@ impl PlexClient {
 
         let config_dir = dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from(".config"))
-            .join("tono");
+            .join("limusc");
         std::fs::create_dir_all(&config_dir)?;
         let auth_file = config_dir.join("auth.json");
 

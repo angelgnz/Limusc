@@ -26,9 +26,14 @@ pub struct AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+
     let _ = tracing_subscriber::fmt()
         .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,tono=debug")),
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,limusc=debug")),
         )
         .try_init();
 
@@ -71,7 +76,14 @@ pub fn run() {
             // Playback (100% Rust via libmpv)
             commands::playback::play_track,
             commands::playback::play_album,
+            commands::playback::play_playlist,
             commands::playback::enqueue_track,
+            commands::playback::enqueue_tracks,
+            commands::playback::enqueue_album,
+            commands::playback::enqueue_playlist,
+            commands::playback::remove_queue_item,
+            commands::playback::reorder_queue_item,
+            commands::playback::clear_upcoming_queue,
             commands::playback::toggle_pause,
             commands::playback::next_track,
             commands::playback::prev_track,
@@ -82,7 +94,9 @@ pub fn run() {
             // Downloads & Offline
             commands::downloads::download_track,
             commands::downloads::download_album,
+            commands::downloads::download_playlist,
             commands::downloads::remove_download,
+            commands::downloads::remove_playlist_downloads,
             commands::downloads::list_downloads,
             commands::downloads::list_downloaded_albums,
             commands::downloads::get_disk_usage,
@@ -93,5 +107,5 @@ pub fn run() {
             commands::system::set_mini_player_mode,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Tono Tauri application");
+        .expect("error while running Limusc Tauri application");
 }

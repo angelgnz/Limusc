@@ -28,10 +28,10 @@ impl Database {
     pub fn open_default() -> AppResult<Self> {
         let data_dir = dirs::data_local_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("tono");
+            .join("limusc");
         let cache_dir = dirs::cache_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("tono");
+            .join("limusc");
 
         let downloads_dir = data_dir.join("downloads");
         let covers_dir = cache_dir.join("covers");
@@ -39,7 +39,7 @@ impl Database {
         std::fs::create_dir_all(&downloads_dir)?;
         std::fs::create_dir_all(&covers_dir)?;
 
-        let db_path = data_dir.join("tono.db");
+        let db_path = data_dir.join("limusc.db");
         let conn = Connection::open(db_path)?;
         conn.execute_batch(SCHEMA_SQL)?;
 
@@ -55,7 +55,7 @@ impl Database {
     pub fn open_in_memory() -> AppResult<Self> {
         let conn = Connection::open_in_memory()?;
         conn.execute_batch(SCHEMA_SQL)?;
-        let tmp = std::env::temp_dir().join(format!("tono-test-{}", uuid::Uuid::new_v4()));
+        let tmp = std::env::temp_dir().join(format!("limusc-test-{}", uuid::Uuid::new_v4()));
         let downloads_dir = tmp.join("downloads");
         let covers_dir = tmp.join("covers");
         std::fs::create_dir_all(&downloads_dir)?;

@@ -1,0 +1,336 @@
+<script lang="ts">
+  import { downloadsStore } from '../stores/downloads.svelte';
+  import { libraryStore } from '../stores/library.svelte';
+  import { playbackStore } from '../stores/playback.svelte';
+  import { uiStore } from '../stores/ui.svelte';
+  import Icon from './Icon.svelte';
+
+  interface MenuItem {
+    id: string;
+    label: string;
+    icon: 'disc' | 'play' | 'list-plus' | 'list-end' | 'download' | 'trash' | 'list-music';
+    tone?: 'default' | 'accent' | 'danger';
+    action: () => void;
+  }
+
+  let menuEl: HTMLDivElement | undefined = $state();
+  let focusedIdx = $state(0);
+
+  let target = $derived(uiStore.actionMenu);
+
+  let title = $derived.by(() => {
+    const t = target;
+    if (!t) return '';
+    if (t.kind === 'album') return t.album.title;
+    if (t.kind === 'playlist') return t.playlist.title;
+    return t.track.title;
+  });
+
+  let subtitle = $derived.by(() => {
+    const t = target;
+    if (!t) return '';
+    if (t.kind === 'album') return `Álbum · ${t.album.artistName}`;
+    if (t.kind === 'playlist') return `Playlist · ${t.playlist.leafCount} pistas`;
+    return `Pista · ${t.track.artistName}`;
+  });
+
+  let items = $derived.by<MenuItem[]>(() => {
+    const t = target;
+    if (!t) return [];
+
+    if (t.kind === 'album') {
+      const album = t.album;
+      const hasLocal = album.isDownloaded || album.downloadedCount > 0;
+      const list: MenuItem[] = [
+        {
+          id: 'open',
+          label: 'Ver pistas',
+          icon: 'disc',
+          action: () => {
+            void libraryStore.openAlbum(album);
+            uiStore.navigate('album-detail');
+          },
+        },
+        {
+          id: 'play',
+          label: 'Reproducir',
+          icon: 'play',
+          tone: 'accent',
+          action: () => {
+            void playbackStore.playAlbum(album.ratingKey, 0, false);
+          },
+        },
+        {
+          id: 'next',
+          label: 'Reproducir siguiente',
+          icon: 'list-plus',
+          action: () => {
+            void playbackStore.enqueueAlbum(album.ratingKey, true);
+            uiStore.showToast(`Se reproducirá después: ${album.title}`);
+          },
+        },
+        {
+          id: 'append',
+          label: 'Agregar a la cola',
+          icon: 'list-end',
+          action: () => {
+            void playbackStore.enqueueAlbum(album.ratingKey, false);
+            uiStore.showToast(`Agregado a la cola: ${album.title}`);
+          },
+        },
+      ];
+      if (!album.isDownloaded) {
+        list.push({
+          id: 'download',
+          label: 'Descargar offline',
+          icon: 'download',
+          action: () => {
+            void downloadsStore.downloadAlbum(album);
+            uiStore.showToast(`Descarga encolada: ${album.title}`);
+          },
+        });
+      }
+      if (hasLocal) {
+        list.push({
+          id: 'remove-local',
+          label: 'Quitar copia local',
+          icon: 'trash',
+          tone: 'danger',
+          action: () => {
+            void downloadsStore.removeAlbum(album.ratingKey).then(() => libraryStore.loadAlbums());
+            uiStore.showToast(`Copia local eliminada: ${album.title}`);
+          },
+        });
+      }
+      return list;
+    }
+
+    if (t.kind === 'playlist') {
+      const pl = t.playlist;
+      return [
+        {
+          id: 'open',
+          label: 'Ver pistas',
+          icon: 'list-music',
+          action: () => {
+            void libraryStore.openPlaylist(pl);
+            uiStore.navigate('playlist-detail');
+          },
+        },
+        {
+          id: 'play',
+          label: 'Reproducir',
+          icon: 'play',
+          tone: 'accent',
+          action: () => {
+            void playbackStore.playPlaylist(pl.ratingKey, 0);
+          },
+        },
+        {
+          id: 'next',
+          label: 'Reproducir siguiente',
+          icon: 'list-plus',
+          action: () => {
+            void playbackStore.enqueuePlaylist(pl.ratingKey, true);
+            uiStore.showToast(`Se reproducirá después: ${pl.title}`);
+          },
+        },
+        {
+          id: 'append',
+          label: 'Agregar a la cola',
+          icon: 'list-end',
+          action: () => {
+            void playbackStore.enqueuePlaylist(pl.ratingKey, false);
+            uiStore.showToast(`Agregada a la cola: ${pl.title}`);
+          },
+        },
+        {
+          id: 'download',
+          label: 'Descargar offline',
+          icon: 'download',
+          action: () => {
+            void downloadsStore.downloadPlaylist(pl.ratingKey).then((count) => {
+              uiStore.showToast(`Descargando ${count} pistas de ${pl.title}`);
+            });
+          },
+        },
+        {
+          id: 'remove-local',
+          label: 'Quitar copias locales',
+          icon: 'trash',
+          tone: 'danger',
+          action: () => {
+            void downloadsStore.removePlaylistDownloads(pl.ratingKey).then((n) => {
+              uiStore.showToast(`Eliminadas ${n} copias locales de ${pl.title}`);
+            });
+          },
+        },
+      ];
+    }
+
+    const track = t.track;
+    const isLocal = track.isLocal || downloadsStore.isLocalTrack(track.ratingKey);
+    const list: MenuItem[] = [
+      {
+        id: 'play',
+        label: 'Reproducir',
+        icon: 'play',
+        tone: 'accent',
+        action: () => {
+          void playbackStore.playTrack(track, t.queue, t.startIndex);
+        },
+      },
+      {
+        id: 'next',
+        label: 'Reproducir siguiente',
+        icon: 'list-plus',
+        action: () => {
+          void playbackStore.enqueue(track, true);
+          uiStore.showToast(`Se reproducirá después: ${track.title}`);
+        },
+      },
+      {
+        id: 'append',
+        label: 'Agregar a la cola',
+        icon: 'list-end',
+        action: () => {
+          void playbackStore.enqueue(track, false);
+          uiStore.showToast(`Agregada a la cola: ${track.title}`);
+        },
+      },
+    ];
+    if (isLocal) {
+      list.push({
+        id: 'remove-local',
+        label: 'Quitar copia local',
+        icon: 'trash',
+        tone: 'danger',
+        action: () => {
+          void downloadsStore.removeTrack(track.ratingKey).then(() => {
+            if (libraryStore.selectedAlbum) {
+              void libraryStore.openAlbum(libraryStore.selectedAlbum);
+            }
+          });
+          uiStore.showToast(`Copia local eliminada: ${track.title}`);
+        },
+      });
+    } else {
+      list.push({
+        id: 'download',
+        label: 'Descargar offline',
+        icon: 'download',
+        action: () => {
+          void downloadsStore.downloadTrack(track, t.album);
+          uiStore.showToast(`Descarga encolada: ${track.title}`);
+        },
+      });
+    }
+    return list;
+  });
+
+  // Clamp coordinates so menu stays fully inside the window
+  let posStyle = $derived.by(() => {
+    const t = target;
+    if (!t) return '';
+    const menuWidth = 236;
+    const estHeight = 56 + items.length * 34;
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const left = Math.max(8, Math.min(t.x + 4, vw - menuWidth - 8));
+    const top = Math.max(8, Math.min(t.y + 4, vh - estHeight - 8));
+    return `left:${left}px;top:${top}px;width:${menuWidth}px;`;
+  });
+
+  $effect(() => {
+    if (!target) return;
+    focusedIdx = 0;
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (menuEl && !menuEl.contains(e.target as Node)) {
+        uiStore.closeActionMenu();
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        uiStore.closeActionMenu();
+      } else if (e.key === 'ArrowDown' || e.key === 'j') {
+        e.preventDefault();
+        e.stopPropagation();
+        focusedIdx = (focusedIdx + 1) % items.length;
+      } else if (e.key === 'ArrowUp' || e.key === 'k') {
+        e.preventDefault();
+        e.stopPropagation();
+        focusedIdx = (focusedIdx - 1 + items.length) % items.length;
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        const chosen = items[focusedIdx];
+        if (chosen) {
+          chosen.action();
+          uiStore.closeActionMenu();
+        }
+      }
+    };
+
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  });
+</script>
+
+{#if target}
+  <div
+    bind:this={menuEl}
+    role="menu"
+    aria-label={`Acciones para ${title}`}
+    style={posStyle}
+    class="fixed z-50 overflow-hidden rounded-[6px] border border-[var(--outline-variant)] bg-[var(--surface-low)]"
+  >
+    <div class="border-b border-[var(--outline-variant)] bg-[var(--surface-dim)] px-3 py-2">
+      <div class="truncate font-[var(--font-display)] text-[12.5px] font-semibold text-[var(--on-surface)]">
+        {title}
+      </div>
+      <div class="truncate text-[10.5px] text-[var(--on-surface-muted)]">
+        {subtitle}
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-0.5 p-1">
+      {#each items as item, idx (item.id)}
+        <button
+          type="button"
+          role="menuitem"
+          onmouseenter={() => (focusedIdx = idx)}
+          onclick={() => {
+            item.action();
+            uiStore.closeActionMenu();
+          }}
+          class="flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-1.5 text-left text-[12px] font-medium transition-colors {idx === focusedIdx
+            ? 'bg-[var(--surface-high)]'
+            : 'hover:bg-[var(--surface)]'} {item.tone === 'danger'
+            ? 'text-[var(--error)]'
+            : item.tone === 'accent'
+              ? 'text-[var(--on-surface)]'
+              : 'text-[var(--on-surface-muted)] hover:text-[var(--on-surface)]'}"
+        >
+          <span
+            class="flex shrink-0 items-center"
+            style:color={item.tone === 'accent'
+              ? 'var(--accent)'
+              : item.tone === 'danger'
+                ? 'var(--error)'
+                : undefined}
+          >
+            <Icon name={item.icon} size={13} />
+          </span>
+          <span class="truncate">{item.label}</span>
+        </button>
+      {/each}
+    </div>
+  </div>
+{/if}

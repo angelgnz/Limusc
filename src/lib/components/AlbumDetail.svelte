@@ -1,5 +1,6 @@
 <script lang="ts">
   import { downloadsStore } from '../stores/downloads.svelte';
+  import { dragStore } from '../stores/drag.svelte';
   import { libraryStore } from '../stores/library.svelte';
   import { playbackStore } from '../stores/playback.svelte';
   import { uiStore } from '../stores/ui.svelte';
@@ -56,16 +57,16 @@
     </button>
 
     <div class="hidden items-center gap-2 text-[11px] text-[var(--on-surface-muted)] sm:flex">
-      <span class="tono-kbd">j/k</span><span>navegar</span>
-      <span class="tono-kbd">Enter</span><span>reproducir</span>
-      <span class="tono-kbd">d</span><span>descargar</span>
+      <span class="limusc-kbd">j/k</span><span>navegar</span>
+      <span class="limusc-kbd">Enter</span><span>reproducir</span>
+      <span class="limusc-kbd">d</span><span>descargar</span>
     </div>
   </div>
 
   <div class="flex-1 overflow-y-auto">
     <!-- Album Header tinted subtly by chameleon cover tones -->
     <div
-      class="flex flex-col gap-5 border-b border-[var(--outline-variant)] p-5 sm:flex-row sm:items-end tono-morph"
+      class="flex flex-col gap-5 border-b border-[var(--outline-variant)] p-5 sm:flex-row sm:items-end limusc-morph"
       style:background="var(--bg-tint)"
     >
       <div class="h-40 w-40 shrink-0 overflow-hidden rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-high)]">
@@ -79,7 +80,7 @@
       </div>
 
       <div class="flex min-w-0 flex-1 flex-col gap-2">
-        <div class="text-[11px] font-medium tracking-[0.06em] text-[var(--on-surface-muted)] uppercase tono-mono-nums">
+        <div class="text-[11px] font-medium tracking-[0.06em] text-[var(--on-surface-muted)] uppercase limusc-mono-nums">
           Álbum · {album.year ?? '—'} · {tracks.length} pistas · {formatAlbumDuration(tracks)}
         </div>
         <h1 class="truncate font-[var(--font-display)] text-[28px] font-bold tracking-[-0.025em] text-[var(--on-surface)]">
@@ -88,7 +89,7 @@
         <div class="flex flex-wrap items-center gap-2 text-[13.5px] text-[var(--on-surface-muted)]">
           <span class="font-medium text-[var(--on-surface)]">{album.artistName}</span>
           <span>•</span>
-          <span class="text-[12px] tono-mono-nums" style:color="var(--accent)">
+          <span class="text-[12px] limusc-mono-nums" style:color="var(--accent)">
             {formatSpecsDetail(firstSpecs)} • Gapless
           </span>
         </div>
@@ -97,7 +98,7 @@
           <button
             type="button"
             onclick={() => playbackStore.playAlbum(album.ratingKey, 0, false)}
-            class="flex items-center gap-2 rounded-[4px] px-3.5 py-1.5 text-[12.5px] font-semibold tono-morph"
+            class="flex items-center gap-2 rounded-[4px] px-3.5 py-1.5 text-[12.5px] font-semibold limusc-morph"
             style:background-color="var(--accent)"
             style:color="var(--accent-on)"
           >
@@ -132,7 +133,7 @@
     <div class="p-4">
       <table class="w-full border-collapse text-left text-[12.5px]">
         <thead>
-          <tr class="border-b border-[var(--outline-variant)] text-[10.5px] font-medium tracking-[0.06em] text-[var(--on-surface-muted)] uppercase tono-mono-nums">
+          <tr class="border-b border-[var(--outline-variant)] text-[10.5px] font-medium tracking-[0.06em] text-[var(--on-surface-muted)] uppercase limusc-mono-nums">
             <th class="w-10 px-2 py-2">#</th>
             <th class="px-2 py-2">Título</th>
             <th class="hidden px-2 py-2 md:table-cell">Formato</th>
@@ -147,38 +148,54 @@
             {@const dl = downloadsStore.trackProgress(track.ratingKey)}
             {@const isLocal = track.isLocal || downloadsStore.isLocalTrack(track.ratingKey)}
             <tr
-              onclick={() => (uiStore.cursorIndex = idx)}
-              ondblclick={() => playFrom(idx)}
-              class="cursor-pointer border-b border-[var(--outline-variant)]/50 transition-colors duration-[80ms] {focused
+              onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'track', track, album })}
+              onclick={() => {
+                if (dragStore.consumeRecentDrag()) return;
+                uiStore.cursorIndex = idx;
+                playFrom(idx);
+              }}
+              oncontextmenu={(e) => {
+                e.preventDefault();
+                uiStore.cursorIndex = idx;
+                uiStore.openActionMenu({
+                  kind: 'track',
+                  track,
+                  album,
+                  queue: tracks,
+                  startIndex: idx,
+                  x: e.clientX,
+                  y: e.clientY,
+                });
+              }}
+              class="limusc-draggable cursor-pointer border-b border-[var(--outline-variant)]/50 transition-colors duration-[80ms] {focused
                 ? 'bg-[var(--surface)]'
                 : 'hover:bg-[var(--surface-low)]'}"
             >
-              <td class="px-2 py-2.5 tono-mono-nums {current ? 'font-bold' : 'text-[var(--on-surface-muted)]'}" style:color={current ? 'var(--accent)' : undefined}>
+              <td class="px-2 py-2.5 limusc-mono-nums {current ? 'font-bold' : 'text-[var(--on-surface-muted)]'}" style:color={current ? 'var(--accent)' : undefined}>
                 {track.trackIndex ?? idx + 1}
               </td>
               <td class="px-2 py-2.5">
                 <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onclick={() => playFrom(idx)}
+                  <span
                     class="truncate text-left font-medium {current ? '' : 'text-[var(--on-surface)]'}"
                     style:color={current ? 'var(--accent)' : undefined}
                   >
                     {track.title}
-                  </button>
+                  </span>
                 </div>
               </td>
-              <td class="hidden px-2 py-2.5 text-[11px] text-[var(--on-surface-muted)] tono-mono-nums md:table-cell">
+              <td class="hidden px-2 py-2.5 text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums md:table-cell">
                 {formatSpecsDetail(track.specs)}
               </td>
               <td class="px-2 py-2.5">
                 {#if dl && (dl.status === 'downloading' || dl.status === 'queued')}
-                  <span class="flex items-center gap-1.5 text-[11px] text-[var(--tertiary)] tono-mono-nums">
+                  <span class="flex items-center gap-1.5 text-[11px] text-[var(--tertiary)] limusc-mono-nums">
                     <span>{dl.status === 'queued' ? 'En cola' : `${Math.round(dl.percent)}%`}</span>
                   </span>
                 {:else if isLocal}
                   <button
                     type="button"
+                    data-no-drag
                     onclick={(e) => {
                       e.stopPropagation();
                       handleTrackDownload(track);
@@ -192,6 +209,7 @@
                 {:else}
                   <button
                     type="button"
+                    data-no-drag
                     onclick={(e) => {
                       e.stopPropagation();
                       handleTrackDownload(track);
@@ -203,7 +221,7 @@
                   </button>
                 {/if}
               </td>
-              <td class="px-2 py-2.5 text-right text-[11.5px] text-[var(--on-surface-muted)] tono-mono-nums">
+              <td class="px-2 py-2.5 text-right text-[11.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
                 {formatTimeMs(track.durationMs)}
               </td>
             </tr>

@@ -54,7 +54,7 @@
           <Icon name="hard-drive" size={14} class="text-[var(--secondary)]" />
           <span>Descargas (Local)</span>
         </span>
-        <span class="rounded-[3px] bg-[var(--surface-high)] px-1.5 py-0.5 text-[11px] text-[var(--secondary)] tono-mono-nums">
+        <span class="rounded-[3px] bg-[var(--surface-high)] px-1.5 py-0.5 text-[11px] text-[var(--secondary)] limusc-mono-nums">
           {downloadsStore.diskUsage.trackCount}
         </span>
       </button>
@@ -72,7 +72,7 @@
           <Icon name="wifi-off" size={13} />
           <span>Solo Offline</span>
         </span>
-        <span class="tono-mono-nums text-[10.5px] font-medium">
+        <span class="limusc-mono-nums text-[10.5px] font-medium">
           {authStore.offlineOnly ? 'ON' : 'OFF'}
         </span>
       </button>
@@ -83,11 +83,11 @@
     <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-2">
       <div class="flex items-center justify-between text-[11px] text-[var(--on-surface-muted)]">
         <span>Espacio local</span>
-        <span class="text-[var(--on-surface)] tono-mono-nums">
+        <span class="text-[var(--on-surface)] limusc-mono-nums">
           {formatBytes(downloadsStore.diskUsage.totalBytes)}
         </span>
       </div>
-      <div class="mt-1 flex items-center justify-between text-[10.5px] text-[var(--outline)] tono-mono-nums">
+      <div class="mt-1 flex items-center justify-between text-[10.5px] text-[var(--outline)] limusc-mono-nums">
         <span>Audio: {formatBytes(downloadsStore.diskUsage.audioBytes)}</span>
         <span>Carátulas: {formatBytes(downloadsStore.diskUsage.coverCacheBytes)}</span>
       </div>

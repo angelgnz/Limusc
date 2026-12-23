@@ -225,5 +225,13 @@ export interface SystemPalette {
   outlineVariant: string;
 }
 
-export type ThemeMode = 'cover' | 'system';
+export type ThemeMode = 'chameleon' | 'custom';
+export type ColorScheme = 'dark' | 'light';
+
+export interface CustomThemeColors {
+  accent: string;
+  secondary: string;
+  tertiary: string;
+}
+
 export type ViewId = 'now-playing' | 'library' | 'artists' | 'albums' | 'playlists' | 'downloads' | 'settings' | 'album-detail' | 'playlist-detail';

@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Tono",
+  "productName": "Limusc",
   "version": "0.1.0",
-  "identifier": "dev.tono.player",
+  "identifier": "dev.limusc.player",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Tono",
+        "title": "Limusc",
         "width": 1240,
         "height": 800,
         "minWidth": 340,

@@ -30,7 +30,12 @@
       | 'arrow-left'
       | 'terminal'
       | 'plus'
-      | 'log-out';
+      | 'log-out'
+      | 'grip'
+      | 'arrow-up'
+      | 'arrow-down'
+      | 'list-plus'
+      | 'list-end';
     size?: number;
     class?: string;
   }
@@ -113,5 +118,17 @@
     <path d="M12 5v14M5 12h14" />
   {:else if name === 'log-out'}
     <path d="M9 4H5v16h4" /><path d="m16 8 4 4-4 4" /><path d="M9 12h11" />
+  {:else if name === 'grip'}
+    <circle cx="9" cy="6" r="1.1" fill="currentColor" stroke="none" /><circle cx="15" cy="6" r="1.1" fill="currentColor" stroke="none" />
+    <circle cx="9" cy="12" r="1.1" fill="currentColor" stroke="none" /><circle cx="15" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    <circle cx="9" cy="18" r="1.1" fill="currentColor" stroke="none" /><circle cx="15" cy="18" r="1.1" fill="currentColor" stroke="none" />
+  {:else if name === 'arrow-up'}
+    <path d="M12 19V5" /><path d="m6 11 6-6 6 6" />
+  {:else if name === 'arrow-down'}
+    <path d="M12 5v14" /><path d="m6 13 6 6 6-6" />
+  {:else if name === 'list-plus'}
+    <path d="M4 6h12" /><path d="M4 12h8" /><path d="M4 18h8" /><path d="M18 11v6" /><path d="M15 14h6" />
+  {:else if name === 'list-end'}
+    <path d="M4 6h16" /><path d="M4 12h10" /><path d="M4 18h7" /><path d="m16 15 3 3-3 3" /><path d="M19 18h-5" />
   {/if}
 </svg>

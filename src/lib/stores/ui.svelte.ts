@@ -1,11 +1,17 @@
 import * as api from '../api/commands';
-import type { ViewId } from '../types';
+import type { Album, Playlist, Track, ViewId } from '../types';
+
+export type ActionMenuTarget =
+  | { kind: 'album'; album: Album; x: number; y: number }
+  | { kind: 'track'; track: Track; album?: Album; queue?: Track[]; startIndex?: number; x: number; y: number }
+  | { kind: 'playlist'; playlist: Playlist; x: number; y: number };
 
 class UiStore {
   view = $state<ViewId>('library');
   cursorIndex = $state(0);
   queueOpen = $state(true);
   commandPaletteOpen = $state(false);
+  actionMenu = $state<ActionMenuTarget | null>(null);
   miniPlayer = $state(false);
   autoCollapsedMini = $state(false);
   alwaysOnTop = $state(false);
@@ -20,6 +26,15 @@ class UiStore {
   navigate(next: ViewId) {
     this.view = next;
     this.cursorIndex = 0;
+    this.actionMenu = null;
+  }
+
+  openActionMenu(target: ActionMenuTarget) {
+    this.actionMenu = target;
+  }
+
+  closeActionMenu() {
+    this.actionMenu = null;
   }
 
   openPalette() {

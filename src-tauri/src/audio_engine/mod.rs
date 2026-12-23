@@ -27,6 +27,17 @@ pub enum AudioCommand {
     },
     EnqueueNext(Track),
     EnqueueAppend(Track),
+    EnqueueTracks {
+        tracks: Vec<Track>,
+        play_next: bool,
+        insert_at: Option<usize>,
+    },
+    RemoveQueueItem(usize),
+    ReorderQueueItem {
+        from: usize,
+        to: usize,
+    },
+    ClearUpcoming,
     Play,
     Pause,
     TogglePause,
@@ -92,7 +103,7 @@ impl AudioEngine {
         };
 
         std::thread::Builder::new()
-            .name("tono-audio-engine".into())
+            .name("limusc-audio-engine".into())
             .spawn(move || {
                 #[cfg(feature = "mpv")]
                 mpv_backend::run_loop(rx, ctx);
@@ -281,5 +292,119 @@ impl EngineContext {
     pub fn save_volume(&self, volume: f64) {
         let _ = self.db.set_setting("volume", &format!("{volume:.1}"));
         info!("Volume persisted: {volume:.1}%");
+    }
+}
+
+/// Pure helper to remove an upcoming queue entry (never removes the active track).
+/// Returns `(removed, new_current_index)`.
+pub(crate) fn apply_queue_remove(
+    queue: &mut Vec<QueueItem>,
+    current_index: Option<usize>,
+    remove_idx: usize,
+) -> (bool, Option<usize>) {
+    if remove_idx >= queue.len() || Some(remove_idx) == current_index {
+        return (false, current_index);
+    }
+    queue.remove(remove_idx);
+    let next_current = current_index.map(|ci| if remove_idx < ci { ci - 1 } else { ci });
+    (true, next_current)
+}
+
+/// Pure helper to reorder a pending queue entry into `to` (insertion index before removal).
+/// Never moves or displaces past the currently playing track index.
+/// Returns `true` if the order actually changed.
+pub(crate) fn apply_queue_reorder(
+    queue: &mut Vec<QueueItem>,
+    current_index: Option<usize>,
+    from: usize,
+    to: usize,
+) -> bool {
+    let len = queue.len();
+    if from >= len || len < 2 {
+        return false;
+    }
+    if Some(from) == current_index {
+        return false;
+    }
+    let min_allowed = current_index.map(|ci| if from > ci { ci + 1 } else { 0 }).unwrap_or(0);
+    let clamped_to = to.clamp(min_allowed, len);
+    let target = if from < clamped_to {
+        clamped_to.saturating_sub(1)
+    } else {
+        clamped_to
+    }
+    .clamp(min_allowed, len - 1);
+
+    if from == target {
+        return false;
+    }
+
+    let item = queue.remove(from);
+    queue.insert(target, item);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::AudioSpecs;
+
+    fn make_item(id: &str) -> QueueItem {
+        QueueItem {
+            track: Track {
+                rating_key: id.to_string(),
+                key: format!("/library/metadata/{id}"),
+                album_rating_key: None,
+                artist_rating_key: None,
+                title: format!("Track {id}"),
+                artist_name: "Artist".into(),
+                album_title: "Album".into(),
+                track_index: None,
+                disc_index: None,
+                duration_ms: 1000,
+                thumb_key: None,
+                part_key: String::new(),
+                file_size_bytes: None,
+                specs: AudioSpecs::default(),
+                is_local: false,
+                local_path: None,
+                cover_path: None,
+            },
+            source: TrackSource::PlexDirectPlay,
+            prefetched: false,
+        }
+    }
+
+    fn keys(queue: &[QueueItem]) -> Vec<&str> {
+        queue.iter().map(|q| q.track.rating_key.as_str()).collect()
+    }
+
+    #[test]
+    fn test_queue_remove_respects_current() {
+        let mut q = vec![make_item("1"), make_item("2"), make_item("3")];
+        assert_eq!(apply_queue_remove(&mut q, Some(1), 1), (false, Some(1)));
+        assert_eq!(keys(&q), vec!["1", "2", "3"]);
+
+        assert_eq!(apply_queue_remove(&mut q, Some(1), 2), (true, Some(1)));
+        assert_eq!(keys(&q), vec!["1", "2"]);
+
+        assert_eq!(apply_queue_remove(&mut q, Some(1), 0), (true, Some(0)));
+        assert_eq!(keys(&q), vec!["2"]);
+    }
+
+    #[test]
+    fn test_queue_reorder_moves_upcoming_only() {
+        let mut q = vec![make_item("0"), make_item("1"), make_item("2"), make_item("3")];
+        // Cannot move active track 0
+        assert!(!apply_queue_reorder(&mut q, Some(0), 0, 2));
+        // Move 3 -> before 1
+        assert!(apply_queue_reorder(&mut q, Some(0), 3, 1));
+        assert_eq!(keys(&q), vec!["0", "3", "1", "2"]);
+        // Move 3 -> end (index 4)
+        assert!(apply_queue_reorder(&mut q, Some(0), 1, 4));
+        assert_eq!(keys(&q), vec!["0", "1", "2", "3"]);
+        // Cannot move upcoming track 2 before active track 0
+        assert!(apply_queue_reorder(&mut q, Some(0), 2, 0));
+        assert_eq!(keys(&q), vec!["0", "2", "1", "3"]);
     }
 }

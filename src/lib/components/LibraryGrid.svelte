@@ -1,5 +1,6 @@
 <script lang="ts">
   import { downloadsStore } from '../stores/downloads.svelte';
+  import { dragStore } from '../stores/drag.svelte';
   import { libraryStore } from '../stores/library.svelte';
   import { playbackStore } from '../stores/playback.svelte';
   import { themeStore } from '../stores/theme.svelte';
@@ -42,14 +43,14 @@
       <h1 class="font-[var(--font-display)] text-[22px] font-bold tracking-[-0.02em] text-[var(--on-surface)]">
         {heading}
       </h1>
-      <span class="text-[12px] text-[var(--on-surface-muted)] tono-mono-nums">
+      <span class="text-[12px] text-[var(--on-surface-muted)] limusc-mono-nums">
         {subtitle ?? `${albums.length} álbumes · ${offlineCount} offline`}
       </span>
     </div>
 
     <div class="flex flex-wrap items-center gap-2.5">
-      <div class="flex items-center gap-2 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface-muted)] tono-mono-nums">
-        <span>{themeStore.mode === 'system' ? 'Sistema' : 'Carátula'} · 3 tonos:</span>
+      <div class="flex items-center gap-2 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
+        <span>{themeStore.modeLabel} · 3 tonos:</span>
         <span class="flex items-center gap-1" aria-hidden="true">
           <span class="h-2.5 w-2.5 rounded-[1px]" style:background-color="var(--tone-1)"></span>
           <span class="h-2.5 w-2.5 rounded-[1px]" style:background-color="var(--tone-2)"></span>
@@ -58,9 +59,9 @@
       </div>
 
       <div class="hidden items-center gap-2 text-[11px] text-[var(--on-surface-muted)] sm:flex">
-        <span class="tono-kbd">j/k</span><span>mover</span>
-        <span class="tono-kbd">d</span><span>descarga</span>
-        <span class="tono-kbd">Enter</span><span>abrir</span>
+        <span class="limusc-kbd">j/k</span><span>mover</span>
+        <span class="limusc-kbd">d</span><span>descarga</span>
+        <span class="limusc-kbd">Enter</span><span>abrir</span>
       </div>
     </div>
   </div>
@@ -93,12 +94,21 @@
           <div
             role="button"
             tabindex="0"
-            onclick={() => openAlbum(album, idx)}
+            onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'album', album })}
+            onclick={() => {
+              if (dragStore.consumeRecentDrag()) return;
+              openAlbum(album, idx);
+            }}
+            oncontextmenu={(e) => {
+              e.preventDefault();
+              uiStore.cursorIndex = idx;
+              uiStore.openActionMenu({ kind: 'album', album, x: e.clientX, y: e.clientY });
+            }}
             onkeydown={(e) => {
               if (e.key === 'Enter') openAlbum(album, idx);
             }}
             onmouseenter={() => (uiStore.cursorIndex = idx)}
-            class="group flex cursor-pointer flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {focused
+            class="limusc-draggable group flex cursor-pointer flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {focused
               ? 'bg-[var(--surface)]'
               : 'border-[var(--outline-variant)] bg-[var(--surface-low)] hover:border-[var(--outline)]'}"
             style:border-color={focused ? 'var(--accent)' : undefined}
@@ -109,6 +119,7 @@
                   src={coverUrl}
                   alt={album.title}
                   loading="lazy"
+                  draggable="false"
                   class="h-full w-full object-cover"
                 />
               {:else}
@@ -119,10 +130,11 @@
 
               <button
                 type="button"
+                data-no-drag
                 onclick={(e) => handleDownloadToggle(e, album)}
                 aria-label={album.isDownloaded ? `Eliminar descarga de ${album.title}` : `Descargar ${album.title}`}
                 title={album.isDownloaded ? 'Descargado localmente (clic para eliminar)' : 'Descargar álbum (d)'}
-                class="absolute top-1.5 right-1.5 flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[10.5px] font-medium tono-mono-nums transition-opacity {album.isDownloaded || album.downloadedCount > 0
+                class="absolute top-1.5 right-1.5 flex items-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[10.5px] font-medium limusc-mono-nums transition-opacity {album.isDownloaded || album.downloadedCount > 0
                   ? 'border-[var(--tertiary)] bg-[var(--tertiary)] text-[var(--tertiary-on)] opacity-100'
                   : 'border-[var(--outline-variant)] bg-[var(--surface-dim)]/90 text-[var(--on-surface)] opacity-0 group-hover:opacity-100'}"
               >
@@ -139,7 +151,7 @@
                 {album.artistName}
               </div>
 
-              <div class="mt-2 flex items-center justify-between border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] tono-mono-nums">
+              <div class="mt-2 flex items-center justify-between border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] limusc-mono-nums">
                 <span class="text-[var(--on-surface-muted)]">
                   {album.year ?? '—'} · {(album.codecSummary ?? 'FLAC').split(' ')[0]}
                 </span>
