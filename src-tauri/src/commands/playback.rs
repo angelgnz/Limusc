@@ -169,6 +169,21 @@ pub async fn toggle_pause(state: State<'_, AppState>) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub async fn play(state: State<'_, AppState>) -> AppResult<()> {
+    state.audio.send(AudioCommand::Play)
+}
+
+#[tauri::command]
+pub async fn pause(state: State<'_, AppState>) -> AppResult<()> {
+    state.audio.send(AudioCommand::Pause)
+}
+
+#[tauri::command]
+pub async fn stop_playback(state: State<'_, AppState>) -> AppResult<()> {
+    state.audio.send(AudioCommand::Stop)
+}
+
+#[tauri::command]
 pub async fn next_track(state: State<'_, AppState>) -> AppResult<()> {
     state.audio.send(AudioCommand::Next)
 }

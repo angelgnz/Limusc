@@ -90,6 +90,9 @@ export const reorderQueueItem = (from: number, to: number) =>
   invoke<void>('reorder_queue_item', { from, to });
 export const clearUpcomingQueue = () => invoke<void>('clear_upcoming_queue');
 export const togglePause = () => invoke<void>('toggle_pause');
+export const play = () => invoke<void>('play');
+export const pause = () => invoke<void>('pause');
+export const stopPlayback = () => invoke<void>('stop_playback');
 export const nextTrack = () => invoke<void>('next_track');
 export const prevTrack = () => invoke<void>('prev_track');
 export const seekTo = (positionSecs: number) => invoke<void>('seek', { positionSecs });
@@ -118,3 +121,5 @@ export const loadSystemPalette = (path?: string) =>
   invoke<SystemPalette>('load_system_palette', { path: path ?? null });
 export const setMiniPlayerMode = (enabled: boolean, alwaysOnTop = false) =>
   invoke<void>('set_mini_player_mode', { enabled, alwaysOnTop });
+export const getCloseToTray = () => invoke<boolean>('get_close_to_tray');
+export const setCloseToTray = (enabled: boolean) => invoke<boolean>('set_close_to_tray', { enabled });

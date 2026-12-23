@@ -9,6 +9,10 @@ pub mod mpris;
 pub mod plex_api;
 pub mod providers;
 pub mod theme;
+pub mod tray;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use tauri::Manager;
 use tracing_subscriber::EnvFilter;
@@ -26,6 +30,16 @@ pub struct AppState {
     pub hub: MediaHub,
     pub audio: AudioEngine,
     pub downloads: DownloadManager,
+    pub close_to_tray: Arc<AtomicBool>,
+}
+
+/// Shows, unminimizes and focuses the main window (used by tray and MPRIS `Raise`).
+pub fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -54,15 +68,43 @@ pub fn run() {
             let audio = AudioEngine::spawn(app.handle().clone(), db.clone(), hub.clone(), mpris_tx);
             let downloads = DownloadManager::spawn(app.handle().clone(), db.clone(), hub.clone());
 
-            mpris::spawn_mpris_server(audio.clone(), mpris_rx);
+            mpris::spawn_mpris_server(app.handle().clone(), audio.clone(), mpris_rx);
+
+            let close_to_tray = Arc::new(AtomicBool::new(
+                db.get_setting("close_to_tray")
+                    .ok()
+                    .flatten()
+                    .map(|v| v != "false")
+                    .unwrap_or(true),
+            ));
+
+            if let Err(err) = tray::setup_tray(app.handle(), audio.clone()) {
+                tracing::warn!("System tray unavailable: {err}");
+            }
 
             app.manage(AppState {
                 db,
                 hub,
                 audio,
                 downloads,
+                close_to_tray,
             });
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let keep = window
+                    .try_state::<AppState>()
+                    .map(|s| s.close_to_tray.load(Ordering::Relaxed))
+                    .unwrap_or(false);
+                if keep {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             // Auth & servers (Plex + Jellyfin)
@@ -98,6 +140,9 @@ pub fn run() {
             commands::playback::reorder_queue_item,
             commands::playback::clear_upcoming_queue,
             commands::playback::toggle_pause,
+            commands::playback::play,
+            commands::playback::pause,
+            commands::playback::stop_playback,
             commands::playback::next_track,
             commands::playback::prev_track,
             commands::playback::seek,
@@ -118,6 +163,8 @@ pub fn run() {
             // System theme & window mode
             commands::system::load_system_palette,
             commands::system::set_mini_player_mode,
+            commands::system::get_close_to_tray,
+            commands::system::set_close_to_tray,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Limusc Tauri application");

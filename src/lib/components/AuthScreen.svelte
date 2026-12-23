@@ -6,6 +6,7 @@
   import { libraryStore } from '../stores/library.svelte';
   import type { MediaProvider } from '../types';
   import Icon from './Icon.svelte';
+  import Logo from './Logo.svelte';
 
   interface Props {
     onReady: () => void;
@@ -72,7 +73,7 @@
 <div class="flex h-full flex-col items-center justify-center bg-[var(--bg)] p-6">
   <div class="w-full max-w-[480px] rounded-[6px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-6">
     <div class="flex items-center gap-2.5">
-      <span class="h-3 w-3 rounded-[2px]" style:background-color="var(--accent)"></span>
+      <Logo size={22} class="shrink-0 text-[var(--accent)]" />
       <h1 class="font-[var(--font-display)] text-[20px] font-bold tracking-[0.04em] text-[var(--on-surface)]">
         LIMUSC
       </h1>

@@ -276,6 +276,11 @@ export const es: Record<MessageKey, string> = {
   'settings.languageSelector': 'Selector de idioma',
   'settings.appearanceSection': 'Temas y apariencia',
   'settings.appearance': 'Apariencia general',
+  'settings.nowPlayingDisplay': 'Visualización en «En reproducción»',
+  'settings.nowPlayingCover': 'Portada',
+  'settings.nowPlayingDisc': 'Disco giratorio',
+  'settings.nowPlayingCassette': 'Cassette',
+  'settings.nowPlayingDisplayHint': 'Elige entre portada cuadrada, disco giratorio o cassette con los colores de la portada en la vista En reproducción.',
   'settings.dark': 'Oscuro',
   'settings.light': 'Claro',
   'settings.theme': 'Tema',
@@ -317,6 +322,10 @@ export const es: Record<MessageKey, string> = {
   'settings.shortcutsHint':
     'Navega por menús, cuadrículas, listas y ajustes con hjkl, flechas y combinaciones rápidas.',
   'settings.openShortcuts': 'Abrir guía de atajos',
+  'settings.traySection': 'Ventana y bandeja del sistema',
+  'settings.closeToTray': 'Mantener en la bandeja al cerrar la ventana',
+  'settings.closeToTrayHint':
+    'Al cerrar la ventana, Limusc se oculta en la bandeja del sistema manteniendo la reproducción y las teclas multimedia (MPRIS2).',
 
   // Shortcuts guide
   'shortcuts.title': 'Guía de atajos de teclado',

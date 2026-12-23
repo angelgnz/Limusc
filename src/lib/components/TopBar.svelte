@@ -5,6 +5,7 @@
   import { libraryStore } from '../stores/library.svelte';
   import { uiStore } from '../stores/ui.svelte';
   import Icon from './Icon.svelte';
+  import Logo from './Logo.svelte';
 
   function handleTabClick(id: 'library' | 'albums' | 'artists' | 'playlists') {
     if ((id === 'library' || id === 'albums') && libraryStore.activeArtistFilter) {
@@ -40,10 +41,7 @@
 >
   <div class="flex min-w-0 items-center gap-2 justify-self-start">
     <div class="flex items-center gap-2 pr-1">
-      <span
-        class="inline-block h-2 w-2 rounded-[1px] limusc-morph"
-        style:background-color="var(--accent)"
-      ></span>
+      <Logo size={16} class="shrink-0 text-[var(--accent)] limusc-morph" />
       <span class="font-[var(--font-display)] text-[13px] font-bold tracking-[0.06em] text-[var(--on-surface)]">
         LIMUSC
       </span>

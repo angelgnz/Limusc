@@ -12,22 +12,25 @@ use crate::audio_engine::{AudioCommand, AudioEngine, MprisNotification};
 use crate::models::{PlaybackStateSnapshot, PlaybackStatus};
 
 struct LimuscMpris {
+    app: tauri::AppHandle,
     engine: AudioEngine,
     snapshot: Arc<RwLock<PlaybackStateSnapshot>>,
 }
 
 impl RootInterface for LimuscMpris {
     async fn raise(&self) -> fdo::Result<()> {
+        crate::show_main_window(&self.app);
         Ok(())
     }
 
     async fn quit(&self) -> fdo::Result<()> {
         let _ = self.engine.send(AudioCommand::Stop);
+        self.app.exit(0);
         Ok(())
     }
 
     async fn can_quit(&self) -> fdo::Result<bool> {
-        Ok(false)
+        Ok(true)
     }
 
     async fn fullscreen(&self) -> fdo::Result<bool> {
@@ -43,7 +46,7 @@ impl RootInterface for LimuscMpris {
     }
 
     async fn can_raise(&self) -> fdo::Result<bool> {
-        Ok(false)
+        Ok(true)
     }
 
     async fn has_track_list(&self) -> fdo::Result<bool> {
@@ -166,7 +169,7 @@ impl PlayerInterface for LimuscMpris {
     }
 
     async fn position(&self) -> fdo::Result<Time> {
-        let pos_ms = self.snapshot.read().await.position_ms as i64;
+        let pos_ms = self.engine.snapshot().await.position_ms as i64;
         Ok(Time::from_millis(pos_ms))
     }
 
@@ -244,6 +247,7 @@ fn build_metadata(snap: &PlaybackStateSnapshot) -> Metadata {
 }
 
 pub fn spawn_mpris_server(
+    app: tauri::AppHandle,
     engine: AudioEngine,
     mut rx: broadcast::Receiver<MprisNotification>,
 ) {
@@ -251,6 +255,7 @@ pub fn spawn_mpris_server(
         let initial = engine.snapshot().await;
         let snapshot = Arc::new(RwLock::new(initial));
         let iface = LimuscMpris {
+            app,
             engine,
             snapshot: Arc::clone(&snapshot),
         };
@@ -277,6 +282,13 @@ pub fn spawn_mpris_server(
                         .map(|t| t.rating_key.clone());
                     let prev_status = snapshot.read().await.status;
                     let prev_vol = snapshot.read().await.volume;
+                    let (prev_can_next, prev_can_prev) = {
+                        let s = snapshot.read().await;
+                        (
+                            s.current_index.map(|i| i + 1 < s.queue.len()).unwrap_or(false),
+                            s.current_track.is_some(),
+                        )
+                    };
 
                     *snapshot.write().await = new_snap.clone();
 
@@ -287,12 +299,17 @@ pub fn spawn_mpris_server(
                     let new_track = new_snap.current_track.as_ref().map(|t| t.rating_key.clone());
                     if new_track != prev_track {
                         props.push(Property::Metadata(build_metadata(&new_snap)));
-                        let can_next = new_snap
-                            .current_index
-                            .map(|i| i + 1 < new_snap.queue.len())
-                            .unwrap_or(false);
+                    }
+                    let can_next = new_snap
+                        .current_index
+                        .map(|i| i + 1 < new_snap.queue.len())
+                        .unwrap_or(false);
+                    let can_prev = new_snap.current_track.is_some();
+                    if can_next != prev_can_next {
                         props.push(Property::CanGoNext(can_next));
-                        props.push(Property::CanGoPrevious(new_snap.current_track.is_some()));
+                    }
+                    if can_prev != prev_can_prev {
+                        props.push(Property::CanGoPrevious(can_prev));
                     }
                     if (new_snap.volume - prev_vol).abs() > 0.4 {
                         props.push(Property::Volume((new_snap.volume / 100.0).clamp(0.0, 1.0)));

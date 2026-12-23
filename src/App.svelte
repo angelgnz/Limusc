@@ -5,6 +5,7 @@
   import ActionMenu from './lib/components/ActionMenu.svelte';
   import AlbumDetail from './lib/components/AlbumDetail.svelte';
   import AuthScreen from './lib/components/AuthScreen.svelte';
+  import CassetteDeck from './lib/components/CassetteDeck.svelte';
   import CommandPalette from './lib/components/CommandPalette.svelte';
   import DragGhost from './lib/components/DragGhost.svelte';
   import Icon from './lib/components/Icon.svelte';
@@ -16,6 +17,7 @@
   import SettingsView from './lib/components/SettingsView.svelte';
   import ShortcutsModal from './lib/components/ShortcutsModal.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
+  import SpinningDisc from './lib/components/SpinningDisc.svelte';
   import TopBar from './lib/components/TopBar.svelte';
   import { authStore } from './lib/stores/auth.svelte';
   import { downloadsStore } from './lib/stores/downloads.svelte';
@@ -24,7 +26,7 @@
   import { playbackStore } from './lib/stores/playback.svelte';
   import { themeStore } from './lib/stores/theme.svelte';
   import { uiStore } from './lib/stores/ui.svelte';
-  import { formatBytes, formatSpecsDetail, formatTimeMs } from './lib/utils/format';
+  import { formatBytes, formatSpecsDetail, formatSpecsShort, formatTimeMs } from './lib/utils/format';
 
   let showAuth = $derived(!authStore.offlineOnly && !authStore.hasAnyServer);
   let showPlayerBar = $derived(
@@ -166,6 +168,34 @@
   }
 
   function handleGlobalKeydown(e: KeyboardEvent) {
+    // Hardware media keys (when the WebView has focus; MPRIS2 covers the rest)
+    switch (e.key) {
+      case 'MediaPlayPause':
+        e.preventDefault();
+        void playbackStore.togglePause();
+        return;
+      case 'MediaPlay':
+        e.preventDefault();
+        void playbackStore.play();
+        return;
+      case 'MediaPause':
+        e.preventDefault();
+        void playbackStore.pause();
+        return;
+      case 'MediaTrackNext':
+        e.preventDefault();
+        void playbackStore.next();
+        return;
+      case 'MediaTrackPrevious':
+        e.preventDefault();
+        void playbackStore.prev();
+        return;
+      case 'MediaStop':
+        e.preventDefault();
+        void playbackStore.stop();
+        return;
+    }
+
     const target = e.target as HTMLElement | null;
     const isTyping =
       target?.tagName === 'INPUT' ||
@@ -549,6 +579,7 @@
       });
 
       await authStore.loadSession();
+      await uiStore.loadCloseToTray();
       await playbackStore.sync();
       await downloadsStore.refresh();
 
@@ -829,15 +860,52 @@
             style:background="var(--bg-tint)"
           >
             {#if currentTrack}
-              <div class="h-64 w-64 overflow-hidden rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-high)]">
-                {#if currentCover}
-                  <img src={currentCover} alt={currentTrack.albumTitle} width="256" height="256" class="h-full w-full object-cover" />
-                {:else}
-                  <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
-                    <Icon name="disc" size={56} />
-                  </div>
-                {/if}
-              </div>
+              {#if uiStore.nowPlayingStyle === 'disc'}
+                <button
+                  type="button"
+                  onclick={() => void playbackStore.togglePause()}
+                  aria-label={playbackStore.snapshot.status === 'playing' ? t('player.pause') : t('player.play')}
+                  class="cursor-pointer rounded-full transition-transform duration-150 active:scale-[0.985]"
+                >
+                  <SpinningDisc
+                    coverUrl={currentCover}
+                    artist={currentTrack.artistName}
+                    album={currentTrack.albumTitle}
+                    title={currentTrack.title}
+                    paused={playbackStore.snapshot.status !== 'playing'}
+                    size={288}
+                  />
+                </button>
+              {:else if uiStore.nowPlayingStyle === 'cassette'}
+                <button
+                  type="button"
+                  onclick={() => void playbackStore.togglePause()}
+                  aria-label={playbackStore.snapshot.status === 'playing' ? t('player.pause') : t('player.play')}
+                  class="cursor-pointer rounded-[18px] transition-transform duration-150 active:scale-[0.99]"
+                >
+                  <CassetteDeck
+                    coverUrl={currentCover}
+                    title={currentTrack.title}
+                    artist={currentTrack.artistName}
+                    album={currentTrack.albumTitle}
+                    specsLabel={`${formatSpecsShort(currentTrack.specs)} · GAPLESS`}
+                    trackIndex={currentTrack.trackIndex}
+                    discIndex={currentTrack.discIndex}
+                    progressPercent={playbackStore.progressPercent}
+                    paused={playbackStore.snapshot.status !== 'playing'}
+                  />
+                </button>
+              {:else}
+                <div class="h-64 w-64 overflow-hidden rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-high)]">
+                  {#if currentCover}
+                    <img src={currentCover} alt={currentTrack.albumTitle} width="256" height="256" class="h-full w-full object-cover" />
+                  {:else}
+                    <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
+                      <Icon name="disc" size={56} />
+                    </div>
+                  {/if}
+                </div>
+              {/if}
               <h1 class="mt-5 font-[var(--font-display)] text-[26px] font-bold text-[var(--on-surface)]">
                 {currentTrack.title}
               </h1>

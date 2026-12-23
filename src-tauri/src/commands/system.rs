@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use tauri::{LogicalSize, Size, State, WebviewWindow};
 
 use crate::error::{AppError, AppResult};
@@ -21,6 +23,20 @@ pub async fn load_system_palette(
         _ => state.db.get_setting("system_palette_path").ok().flatten(),
     };
     Ok(theme::load_palette(resolved_path.as_deref()))
+}
+
+#[tauri::command]
+pub async fn get_close_to_tray(state: State<'_, AppState>) -> AppResult<bool> {
+    Ok(state.close_to_tray.load(Ordering::Relaxed))
+}
+
+#[tauri::command]
+pub async fn set_close_to_tray(state: State<'_, AppState>, enabled: bool) -> AppResult<bool> {
+    state.close_to_tray.store(enabled, Ordering::Relaxed);
+    state
+        .db
+        .set_setting("close_to_tray", if enabled { "true" } else { "false" })?;
+    Ok(enabled)
 }
 
 #[tauri::command]

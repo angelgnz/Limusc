@@ -67,7 +67,7 @@ jobs:
           ls -lh dist-artifacts/
 
       - name: Upload deb, rpm, and tarball artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-deb-rpm-tarball
           path: dist-artifacts/*
@@ -90,6 +90,7 @@ jobs:
             mpv \
             webkit2gtk-4.1 \
             gtk3 \
+            libayatana-appindicator \
             librsvg \
             dbus \
             pkgconf \
@@ -125,7 +126,7 @@ jobs:
           arch=('x86_64')
           url='https://github.com/angelgnz/Limusc'
           license=('MIT')
-          depends=('mpv' 'webkit2gtk-4.1' 'gtk3' 'dbus' 'hicolor-icon-theme')
+          depends=('mpv' 'webkit2gtk-4.1' 'gtk3' 'libayatana-appindicator' 'dbus' 'hicolor-icon-theme')
           options=('!strip' '!debug')
           source=(
             'limusc'
@@ -154,7 +155,7 @@ jobs:
           ls -lh dist-arch/
 
       - name: Upload Arch package artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-arch
           path: dist-arch/*
@@ -166,7 +167,7 @@ jobs:
     needs: [build-deb-rpm-tarball, build-arch]
     steps:
       - name: Download all package artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -178,7 +179,7 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Upload combined package bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: limusc-linux-packages
           path: release-assets/*

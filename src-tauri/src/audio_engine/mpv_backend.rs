@@ -371,14 +371,36 @@ pub fn run_loop(mut rx: mpsc::UnboundedReceiver<AudioCommand>, mut ctx: EngineCo
                         ctx.emit_state(&snap);
                     }
                     AudioCommand::Play => {
-                        let _ = mpv.set_property("pause", false);
+                        let (status, cur_idx) = {
+                            let s = ctx.state.blocking_read();
+                            (s.status, s.current_index)
+                        };
+                        if status == PlaybackStatus::Stopped && !queue.is_empty() {
+                            let idx = cur_idx.unwrap_or(0).min(queue.len() - 1);
+                            mpv_origin_idx = idx;
+                            last_mpv_pos = 0;
+                            load_and_play_from(&mpv, &mut ctx, &mut queue, idx, &mut mpv_playlist_len);
+                        } else {
+                            let _ = mpv.set_property("pause", false);
+                        }
                     }
                     AudioCommand::Pause => {
                         let _ = mpv.set_property("pause", true);
                     }
                     AudioCommand::TogglePause => {
-                        let paused = mpv.get_property::<bool>("pause").unwrap_or(true);
-                        let _ = mpv.set_property("pause", !paused);
+                        let (status, cur_idx) = {
+                            let s = ctx.state.blocking_read();
+                            (s.status, s.current_index)
+                        };
+                        if status == PlaybackStatus::Stopped && !queue.is_empty() {
+                            let idx = cur_idx.unwrap_or(0).min(queue.len() - 1);
+                            mpv_origin_idx = idx;
+                            last_mpv_pos = 0;
+                            load_and_play_from(&mpv, &mut ctx, &mut queue, idx, &mut mpv_playlist_len);
+                        } else {
+                            let paused = mpv.get_property::<bool>("pause").unwrap_or(true);
+                            let _ = mpv.set_property("pause", !paused);
+                        }
                     }
                     AudioCommand::Stop => {
                         let _ = mpv.command("stop", &[]);

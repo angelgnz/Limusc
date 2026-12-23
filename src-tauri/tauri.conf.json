@@ -54,6 +54,7 @@
         "depends": [
           "webkit2gtk4.1",
           "gtk3",
+          "libayatana-appindicator-gtk3",
           "mpv-libs",
           "dbus-libs"
         ]

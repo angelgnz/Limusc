@@ -4,6 +4,7 @@
   import { uiStore } from '../stores/ui.svelte';
   import { formatSpecsShort, formatTimeMs } from '../utils/format';
   import Icon from './Icon.svelte';
+  import Logo from './Logo.svelte';
   import { t } from '../i18n/index.svelte';
 
   let track = $derived(playbackStore.currentTrack);
@@ -68,7 +69,7 @@
 <div class="flex h-full w-full flex-col justify-between bg-[var(--bg-tint)] p-3 limusc-morph">
   <div data-tauri-drag-region class="flex items-center justify-between gap-2">
     <div class="flex items-center gap-1.5 text-[10.5px] text-[var(--on-surface-muted)] limusc-mono-nums">
-      <span class="h-2 w-2 rounded-[1px]" style:background-color="var(--accent)"></span>
+      <Logo size={13} class="shrink-0 text-[var(--accent)]" />
       <span class="font-semibold text-[var(--on-surface)]">LIMUSC</span>
       {#if track}
         <span>· {formatSpecsShort(track.specs)}</span>

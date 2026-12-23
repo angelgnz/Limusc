@@ -6,7 +6,7 @@
   import { libraryStore } from '../stores/library.svelte';
   import { playbackStore } from '../stores/playback.svelte';
   import { themeStore } from '../stores/theme.svelte';
-  import { uiStore } from '../stores/ui.svelte';
+  import { uiStore, type NowPlayingStyle } from '../stores/ui.svelte';
   import type { ColorScheme, CustomThemeColors, ThemeMode } from '../types';
   import { formatBytes } from '../utils/format';
   import Icon from './Icon.svelte';
@@ -160,6 +160,31 @@
       </button>
     </div>
 
+    <!-- Window & system tray -->
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
+      <div class="min-w-0 flex-1">
+        <h2 class="font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">
+          {t('settings.traySection')}
+        </h2>
+        <p class="mt-1 text-[12px] text-[var(--on-surface-muted)]">
+          {t('settings.closeToTrayHint')}
+        </p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={uiStore.closeToTray}
+        aria-label={t('settings.closeToTray')}
+        onclick={() => void uiStore.setCloseToTray(!uiStore.closeToTray)}
+        class="flex shrink-0 items-center gap-2.5 rounded-[4px] border px-3 py-1.5 text-[12px] font-medium transition-colors {uiStore.closeToTray
+          ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-on)]'
+          : 'border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface)] hover:border-[var(--outline)]'}"
+      >
+        <span>{t('settings.closeToTray')}</span>
+        <span class="limusc-mono-nums text-[10.5px]">{uiStore.closeToTray ? t('common.on') : t('common.off')}</span>
+      </button>
+    </div>
+
     <!-- Language -->
     <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
       <h2 class="font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">
@@ -204,6 +229,34 @@
               aria-pressed={themeStore.scheme === opt.id}
               onclick={() => themeStore.setScheme(opt.id as ColorScheme)}
               class="rounded-[3px] px-3.5 py-1 text-[12px] font-medium transition-colors {themeStore.scheme === opt.id
+                ? 'bg-[var(--accent)] text-[var(--accent-on)]'
+                : 'text-[var(--on-surface-muted)] hover:text-[var(--on-surface)]'}"
+            >
+              {opt.label}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      <!-- Now Playing display mode: Cover / Spinning Disc -->
+      <div class="mt-3.5 border-b border-[var(--outline-variant)]/60 pb-3.5">
+        <div class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
+          {t('settings.nowPlayingDisplay')}
+        </div>
+        <p class="mt-1 text-[12px] text-[var(--on-surface-muted)]">
+          {t('settings.nowPlayingDisplayHint')}
+        </p>
+        <div class="mt-2 inline-flex rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5" role="group" aria-label={t('settings.nowPlayingDisplay')}>
+          {#each [
+            { id: 'cover', label: t('settings.nowPlayingCover') },
+            { id: 'disc', label: t('settings.nowPlayingDisc') },
+            { id: 'cassette', label: t('settings.nowPlayingCassette') },
+          ] as opt (opt.id)}
+            <button
+              type="button"
+              aria-pressed={uiStore.nowPlayingStyle === opt.id}
+              onclick={() => uiStore.setNowPlayingStyle(opt.id as NowPlayingStyle)}
+              class="rounded-[3px] px-3.5 py-1 text-[12px] font-medium transition-colors {uiStore.nowPlayingStyle === opt.id
                 ? 'bg-[var(--accent)] text-[var(--accent-on)]'
                 : 'text-[var(--on-surface-muted)] hover:text-[var(--on-surface)]'}"
             >

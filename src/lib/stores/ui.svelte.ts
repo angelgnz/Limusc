@@ -6,6 +6,20 @@ export type ActionMenuTarget =
   | { kind: 'track'; track: Track; album?: Album; queue?: Track[]; startIndex?: number; x: number; y: number }
   | { kind: 'playlist'; playlist: Playlist; x: number; y: number };
 
+export type NowPlayingStyle = 'cover' | 'disc' | 'cassette';
+
+const NOW_PLAYING_STYLE_KEY = 'limusc:now-playing-style';
+
+function loadNowPlayingStyle(): NowPlayingStyle {
+  try {
+    const raw = localStorage.getItem(NOW_PLAYING_STYLE_KEY);
+    if (raw === 'disc' || raw === 'cover' || raw === 'cassette') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'cover';
+}
+
 class UiStore {
   view = $state<ViewId>('library');
   lastListView = $state<'library' | 'albums' | 'downloads'>('library');
@@ -19,6 +33,8 @@ class UiStore {
   autoCollapsedMini = $state(false);
   alwaysOnTop = $state(false);
   toast = $state<string | null>(null);
+  closeToTray = $state(true);
+  nowPlayingStyle = $state<NowPlayingStyle>(loadNowPlayingStyle());
 
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -87,6 +103,33 @@ class UiStore {
       await api.setMiniPlayerMode(next, next ? this.alwaysOnTop : false);
     } catch {
       // Ignore if running in plain browser preview
+    }
+  }
+
+  setNowPlayingStyle(style: NowPlayingStyle) {
+    this.nowPlayingStyle = style;
+    try {
+      localStorage.setItem(NOW_PLAYING_STYLE_KEY, style);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  async loadCloseToTray() {
+    try {
+      this.closeToTray = await api.getCloseToTray();
+    } catch {
+      // Ignore if running in plain browser preview
+    }
+  }
+
+  async setCloseToTray(enabled: boolean) {
+    const previous = this.closeToTray;
+    this.closeToTray = enabled;
+    try {
+      this.closeToTray = await api.setCloseToTray(enabled);
+    } catch {
+      this.closeToTray = previous;
     }
   }
 

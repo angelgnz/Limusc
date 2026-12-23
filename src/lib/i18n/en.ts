@@ -274,6 +274,11 @@ export const en = {
   'settings.languageSelector': 'Language selector',
   'settings.appearanceSection': 'Themes and appearance',
   'settings.appearance': 'General appearance',
+  'settings.nowPlayingDisplay': 'Now playing visualization',
+  'settings.nowPlayingCover': 'Cover art',
+  'settings.nowPlayingDisc': 'Spinning disc',
+  'settings.nowPlayingCassette': 'Cassette',
+  'settings.nowPlayingDisplayHint': 'Choose between the square cover, spinning disc, or cover-tinted cassette in the Now Playing view.',
   'settings.dark': 'Dark',
   'settings.light': 'Light',
   'settings.theme': 'Theme',
@@ -315,6 +320,10 @@ export const en = {
   'settings.shortcutsHint':
     'Navigate menus, grids, lists and settings with hjkl, arrow keys and quick chords.',
   'settings.openShortcuts': 'Open shortcuts guide',
+  'settings.traySection': 'Window & system tray',
+  'settings.closeToTray': 'Keep in system tray when closing',
+  'settings.closeToTrayHint':
+    'Closing the window hides Limusc to the system tray while playback and media keys (MPRIS2) keep working.',
 
   // Shortcuts guide
   'shortcuts.title': 'Keyboard shortcuts',

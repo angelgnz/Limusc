@@ -175,6 +175,30 @@ class PlaybackStore {
     }
   }
 
+  async play() {
+    try {
+      await api.play();
+    } catch (e) {
+      this.lastError = extractErrorMessage(e);
+    }
+  }
+
+  async pause() {
+    try {
+      await api.pause();
+    } catch (e) {
+      this.lastError = extractErrorMessage(e);
+    }
+  }
+
+  async stop() {
+    try {
+      await api.stopPlayback();
+    } catch (e) {
+      this.lastError = extractErrorMessage(e);
+    }
+  }
+
   async next() {
     try {
       await api.nextTrack();
