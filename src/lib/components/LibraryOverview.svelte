@@ -64,6 +64,13 @@
     uiStore.navigate('album-detail');
   }
 
+  async function openArtist(album: Album) {
+    const opened = await libraryStore.openArtistAlbums(album.artistRatingKey, album.artistName, album.provider);
+    if (opened) {
+      uiStore.navigate('albums');
+    }
+  }
+
   function openAllAlbums() {
     if (libraryStore.activeArtistFilter) {
       void libraryStore.clearArtistFilter();
@@ -208,6 +215,11 @@
                   <article
                     data-cursor-active={uiStore.cursorIndex === idx ? 'true' : undefined}
                     onmouseenter={() => (uiStore.cursorIndex = idx)}
+                    oncontextmenu={(e) => {
+                      e.preventDefault();
+                      uiStore.cursorIndex = idx;
+                      uiStore.openActionMenu({ kind: 'album', album, x: e.clientX, y: e.clientY });
+                    }}
                     class="limusc-draggable group relative flex flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {uiStore.cursorIndex === idx
                       ? 'bg-[var(--surface)]'
                       : 'border-[var(--outline-variant)] bg-[var(--surface-low)] hover:border-[var(--outline)] focus-within:border-[var(--outline)]'}"
@@ -221,12 +233,7 @@
                         if (dragStore.consumeRecentDrag()) return;
                         openAlbum(album, idx);
                       }}
-                      oncontextmenu={(e) => {
-                        e.preventDefault();
-                        uiStore.cursorIndex = idx;
-                        uiStore.openActionMenu({ kind: 'album', album, x: e.clientX, y: e.clientY });
-                      }}
-                      class="flex flex-1 cursor-pointer flex-col text-left"
+                      class="flex w-full cursor-pointer flex-col text-left"
                     >
                       <div
                         class="limusc-cover-box relative aspect-square w-full overflow-hidden rounded-[2px] bg-[var(--surface-high)]"
@@ -256,33 +263,41 @@
                         {/if}
                       </div>
 
-                      <div class="mt-2.5 flex w-full min-w-0 flex-1 flex-col">
-                        <div class="truncate font-[var(--font-display)] text-[13.5px] font-semibold text-[var(--on-surface)]">
-                          {album.title}
-                        </div>
-                        <div class="truncate text-[12px] text-[var(--on-surface-muted)]">
-                          {album.artistName}
-                        </div>
-
-                        <div class="mt-2 flex items-center justify-between border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] limusc-mono-nums">
-                          <span class="flex items-center gap-1.5 text-[var(--on-surface-muted)]">
-                            <span>{album.year ?? '—'}</span>
-                            {#if authStore.hasBothProviders}
-                              <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase text-[var(--on-surface-muted)]">
-                                {album.provider === 'jellyfin' ? 'JF' : 'PX'}
-                              </span>
-                            {/if}
-                          </span>
-                          {#if playingAlbumKey === album.ratingKey}
-                            <span class="font-semibold" style:color="var(--accent)">{t('view.playingBadge')}</span>
-                          {:else if album.isDownloaded}
-                            <span class="text-[var(--secondary)]">{t('view.localBadge')}</span>
-                          {:else}
-                            <span class="text-[var(--on-surface-muted)]">{formatBitDepthRate(album.codecSummary)}</span>
-                          {/if}
-                        </div>
+                      <div class="mt-2.5 w-full truncate font-[var(--font-display)] text-[13.5px] font-semibold text-[var(--on-surface)]">
+                        {album.title}
                       </div>
                     </button>
+
+                    <button
+                      type="button"
+                      data-no-drag
+                      onclick={(e) => {
+                        e.stopPropagation();
+                        void openArtist(album);
+                      }}
+                      title={t('view.viewArtistAlbums', { artist: album.artistName })}
+                      class="w-fit max-w-full cursor-pointer truncate text-left text-[12px] text-[var(--on-surface-muted)] transition-colors hover:text-[var(--accent)] hover:underline"
+                    >
+                      {album.artistName}
+                    </button>
+
+                    <div class="mt-2 flex items-center justify-between border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] limusc-mono-nums">
+                      <span class="flex items-center gap-1.5 text-[var(--on-surface-muted)]">
+                        <span>{album.year ?? '—'}</span>
+                        {#if authStore.hasBothProviders}
+                          <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase text-[var(--on-surface-muted)]">
+                            {album.provider === 'jellyfin' ? 'JF' : 'PX'}
+                          </span>
+                        {/if}
+                      </span>
+                      {#if playingAlbumKey === album.ratingKey}
+                        <span class="font-semibold" style:color="var(--accent)">{t('view.playingBadge')}</span>
+                      {:else if album.isDownloaded}
+                        <span class="text-[var(--secondary)]">{t('view.localBadge')}</span>
+                      {:else}
+                        <span class="text-[var(--on-surface-muted)]">{formatBitDepthRate(album.codecSummary)}</span>
+                      {/if}
+                    </div>
 
                     <button
                       type="button"

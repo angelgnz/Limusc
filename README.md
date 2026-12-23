@@ -6,17 +6,25 @@
 
 ## Capturas
 
+### Vistas principales
+
 | Álbumes | Detalle del álbum en reproducción |
 | --- | --- |
 | ![Álbumes](docs/screenshots/02-albums.png) | ![Detalle del álbum](docs/screenshots/03-album-detail.png) |
 
-| En reproducción | Búsqueda rápida (`Ctrl+K`) |
-| --- | --- |
-| ![En reproducción](docs/screenshots/04-now-playing.png) | ![Búsqueda rápida](docs/screenshots/05-search.png) |
+### «En reproducción» — Visualizaciones y tema Camaleón adaptativo
 
-| Guía de atajos (`?`) | Ajustes |
-| --- | --- |
-| ![Guía de atajos](docs/screenshots/06-shortcuts.png) | ![Ajustes](docs/screenshots/07-settings.png) |
+Cada visualización adapta en tiempo real los colores de la interfaz (y del cassette) a la portada del álbum en reproducción:
+
+| Portada *(The Beatles — Yellow Submarine)* | Disco giratorio *(Julieta Venegas — Bueninvento)* | Cassette *(Paté de Fuá — Boquita pintada)* |
+| --- | --- | --- |
+| ![En reproducción — Portada](docs/screenshots/04-now-playing-cover.png) | ![En reproducción — Disco giratorio](docs/screenshots/05-now-playing-disc.png) | ![En reproducción — Cassette](docs/screenshots/06-now-playing-cassette.png) |
+
+### Búsqueda rápida, atajos y ajustes
+
+| Búsqueda rápida (`Ctrl+K` / `/`) | Guía de atajos (`?`) | Ajustes |
+| --- | --- | --- |
+| ![Búsqueda rápida](docs/screenshots/07-search.png) | ![Guía de atajos](docs/screenshots/08-shortcuts.png) | ![Ajustes](docs/screenshots/09-settings.png) |
 
 ## Características
 
@@ -35,15 +43,22 @@
   - Persistencia en **SQLite** (`~/.local/share/limusc/limusc.db`).
   - Resolución automática al reproducir: usa `file://...` si el `ratingKey` está descargado localmente, o *Direct Play* desde Plex o Jellyfin si no.
   - Interruptor global **Solo Offline**.
+- **Búsqueda rápida y comandos `/` (`Ctrl+K` o `/`):**
+  - Muestra resultados combinados de **artistas**, **álbumes**, **canciones** y **playlists** (también en modo *Solo sin conexión*); al seleccionar un artista abre sus álbumes y al seleccionar un álbum abre su detalle.
+  - **Filtros por tipo:** `/artist` (`/artists`), `/albums`, `/songs` (`/tracks`), `/playlists` para mostrar únicamente la categoría elegida (con búsqueda opcional a continuación, ej. `/albums yellow`).
+  - **Comandos de acción:** `/settings`, `/?`, `/now`, `/library`, `/downloads`, `/queue`, `/mini` y `/offline` con autocompletado mediante `Tab` / `Enter`.
 - **Interacción y cola de reproducción:**
+  - **Navegación contextual:** botón **Ir al álbum** en *En reproducción* y enlaces clicables en el nombre del artista (en Biblioteca, Álbumes, Detalle de álbum y En reproducción) para ir directamente a los álbumes de ese artista.
   - **Clic izquierdo:** acción directa (entrar al álbum/playlist o reproducir la pista).
   - **Clic derecho:** menú contextual con *Ver pistas*, *Reproducir*, *Reproducir siguiente*, *Agregar a la cola*, *Descargar offline* y *Quitar copia local*.
   - **Drag & Drop por puntero:** arrastra álbumes, pistas o playlists hacia *Siguiente en cola* (sin selección de texto).
   - **Reordenar y limpiar la cola:** handle de arrastre, botones `↑`/`↓`, `×` para quitar y botón *Limpiar* sincronizados con el pre-buffer en RAM de `libmpv`.
 - **Integración nativa con Linux:**
-  - **MPRIS2 vía D-Bus** (`org.mpris.MediaPlayer2.limusc`) para teclas multimedia y `playerctl`.
-  - Caché ligero en disco únicamente para miniaturas de carátulas servidas con `convertFileSrc`.
-- **Temas y Mini-Player:**
+  - **Bandeja del sistema (*System Tray*):** icono nativo con menú de control (*Mostrar/Ocultar*, *Reproducir/Pausar*, *Siguiente*, *Anterior*, *Salir*) y opción configurable en *Ajustes* para mantener la app en la bandeja al cerrar la ventana.
+  - **MPRIS2 vía D-Bus** (`org.mpris.MediaPlayer2.limusc`) y teclas multimedia de hardware (`MediaPlayPause`, `MediaTrackNext`, `MediaTrackPrevious`, `MediaStop`), con soporte para `Raise`, `Quit`, `Position` y `playerctl`.
+  - Caché ligero en disco únicamente para miniaturas de carátulas servidas con `convertFileSrc` y micro-portadas pixeladas de `16×16` como *placeholder* instantáneo.
+- **Visualizaciones, temas y Mini-Player:**
+  - **Visualización en «En reproducción»** (configurable en *Ajustes*): **Portada**, **Disco giratorio** (con grabado de metadatos si no hay carátula) o **Cassette** (con franja y detalles teñidos con la paleta de la portada y bobinado dinámico según el progreso).
   - **Apariencia general:** **Dark** / **Light** (en *Ajustes*).
   - **Camaleón:** extrae 3 tonos saturados de la portada en reproducción con ajuste de contraste WCAG automático.
   - **Custom:** selector de colores (*Acento*, *Secundario*, *Terciario*) y presets rápidos.
@@ -91,6 +106,7 @@
 │   ├── download_manager/  # Descargas asíncronas, caché de carátulas y micro-portadas 16×16
 │   ├── db/                # Esquema SQLite y repositorio local (~/.local/share/limusc)
 │   ├── mpris/             # Servidor D-Bus MPRIS2 (org.mpris.MediaPlayer2.limusc)
+│   ├── tray.rs            # Icono y menú de bandeja del sistema (System Tray)
 │   ├── commands/          # Comandos IPC #[tauri::command]
 │   ├── error.rs           # Errores tipados serializables
 │   ├── models.rs          # Tipos compartidos Rust ↔ TypeScript
@@ -104,14 +120,18 @@
         ├── stores/        # Estado reactivo Svelte 5 (incl. drag y theme)
         ├── types/         # Interfaces TypeScript espejo de models.rs
         ├── utils/         # Extracción HSL saturada, coverImg y formateo técnico
-        └── components/    # TopBar, Sidebar, LibraryOverview, LibraryGrid, AlbumDetail, QueuePanel, ActionMenu, DragGhost, PlayerBar, MiniPlayer, CommandPalette, ShortcutsModal, AuthScreen, SettingsView
+        └── components/    # TopBar, Sidebar, Logo, LibraryOverview, LibraryGrid, AlbumDetail, SpinningDisc, CassetteDeck, QueuePanel, ActionMenu, DragGhost, PlayerBar, MiniPlayer, CommandPalette, ShortcutsModal, AuthScreen, SettingsView
 ```
+
+## Instalación
+
+Los paquetes precompilados para Linux (`.deb`, `.rpm`, Arch `.pkg.tar.zst` y `.tar.gz` portable, junto con `SHA256SUMS.txt`) se publican en [GitHub Releases](https://github.com/angelgnz/Limusc/releases).
 
 ## Requisitos del sistema (Linux)
 
 ### Arch / CachyOS
 ```bash
-sudo pacman -S mpv webkit2gtk-4.1 pkgconf
+sudo pacman -S mpv webkit2gtk-4.1 gtk3 libayatana-appindicator pkgconf
 ```
 
 ### Fedora

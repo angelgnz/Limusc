@@ -201,6 +201,13 @@
     uiStore.navigate('album-detail');
   }
 
+  async function openArtist(album: Album) {
+    const opened = await libraryStore.openArtistAlbums(album.artistRatingKey, album.artistName, album.provider);
+    if (opened) {
+      uiStore.navigate('albums');
+    }
+  }
+
   function coverFor(album: Album): string | null {
     return fastScrolling
       ? libraryStore.peekCoverUrl(album.coverPath, album.thumbKey, 240)
@@ -325,6 +332,11 @@
                 onmouseenter={() => {
                   if (!isScrolling) uiStore.cursorIndex = cell.absIndex;
                 }}
+                oncontextmenu={(e) => {
+                  e.preventDefault();
+                  uiStore.cursorIndex = cell.absIndex;
+                  uiStore.openActionMenu({ kind: 'album', album: cell.album, x: e.clientX, y: e.clientY });
+                }}
                 class="limusc-grid-card limusc-draggable group relative flex flex-col rounded-[4px] border p-2.5 text-left transition-[border-color,background-color] duration-[80ms] {uiStore.cursorIndex === cell.absIndex
                   ? 'bg-[var(--surface)]'
                   : 'border-[var(--outline-variant)] bg-[var(--surface-low)] hover:border-[var(--outline)] focus-within:border-[var(--outline)]'}"
@@ -338,12 +350,7 @@
                     if (dragStore.consumeRecentDrag()) return;
                     openAlbum(cell.album, cell.absIndex);
                   }}
-                  oncontextmenu={(e) => {
-                    e.preventDefault();
-                    uiStore.cursorIndex = cell.absIndex;
-                    uiStore.openActionMenu({ kind: 'album', album: cell.album, x: e.clientX, y: e.clientY });
-                  }}
-                  class="flex flex-1 cursor-pointer flex-col text-left"
+                  class="flex w-full cursor-pointer flex-col text-left"
                 >
                   <div
                     class="limusc-cover-box relative aspect-square w-full overflow-hidden rounded-[2px] bg-[var(--surface-high)]"
@@ -372,33 +379,41 @@
                     {/if}
                   </div>
 
-                  <div class="mt-2.5 flex w-full min-w-0 flex-1 flex-col">
-                    <div class="h-[19px] truncate font-[var(--font-display)] text-[13.5px] leading-[19px] font-semibold text-[var(--on-surface)]">
-                      {cell.album.title}
-                    </div>
-                    <div class="h-[17px] truncate text-[12px] leading-[17px] text-[var(--on-surface-muted)]">
-                      {cell.album.artistName}
-                    </div>
-
-                    <div class="mt-2 flex h-[22px] items-center justify-between gap-2 whitespace-nowrap border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] limusc-mono-nums">
-                      <span class="flex shrink-0 items-center gap-1.5 text-[var(--on-surface-muted)]">
-                        <span>{cell.album.year ?? '—'}</span>
-                        {#if authStore.hasBothProviders}
-                          <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase text-[var(--on-surface-muted)]">
-                            {cell.album.provider === 'jellyfin' ? 'JF' : 'PX'}
-                          </span>
-                        {/if}
-                      </span>
-                      {#if playingAlbumKey === cell.album.ratingKey}
-                        <span class="truncate font-semibold" style:color="var(--accent)">{t('view.playingBadge')}</span>
-                      {:else if cell.album.isDownloaded}
-                        <span class="truncate text-[var(--secondary)]">{t('view.localBadge')}</span>
-                      {:else}
-                        <span class="truncate text-[var(--on-surface-muted)]">{formatBitDepthRate(cell.album.codecSummary)}</span>
-                      {/if}
-                    </div>
+                  <div class="mt-2.5 h-[19px] w-full truncate font-[var(--font-display)] text-[13.5px] leading-[19px] font-semibold text-[var(--on-surface)]">
+                    {cell.album.title}
                   </div>
                 </button>
+
+                <button
+                  type="button"
+                  data-no-drag
+                  onclick={(e) => {
+                    e.stopPropagation();
+                    void openArtist(cell.album);
+                  }}
+                  title={t('view.viewArtistAlbums', { artist: cell.album.artistName })}
+                  class="h-[17px] w-fit max-w-full cursor-pointer truncate text-left text-[12px] leading-[17px] text-[var(--on-surface-muted)] transition-colors hover:text-[var(--accent)] hover:underline"
+                >
+                  {cell.album.artistName}
+                </button>
+
+                <div class="mt-2 flex h-[22px] items-center justify-between gap-2 whitespace-nowrap border-t border-[var(--outline-variant)]/70 pt-1.5 text-[10.5px] limusc-mono-nums">
+                  <span class="flex shrink-0 items-center gap-1.5 text-[var(--on-surface-muted)]">
+                    <span>{cell.album.year ?? '—'}</span>
+                    {#if authStore.hasBothProviders}
+                      <span class="rounded-[2px] border border-[var(--outline-variant)] px-1 text-[9px] uppercase text-[var(--on-surface-muted)]">
+                        {cell.album.provider === 'jellyfin' ? 'JF' : 'PX'}
+                      </span>
+                    {/if}
+                  </span>
+                  {#if playingAlbumKey === cell.album.ratingKey}
+                    <span class="truncate font-semibold" style:color="var(--accent)">{t('view.playingBadge')}</span>
+                  {:else if cell.album.isDownloaded}
+                    <span class="truncate text-[var(--secondary)]">{t('view.localBadge')}</span>
+                  {:else}
+                    <span class="truncate text-[var(--on-surface-muted)]">{formatBitDepthRate(cell.album.codecSummary)}</span>
+                  {/if}
+                </div>
 
                 <button
                   type="button"

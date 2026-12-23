@@ -141,7 +141,18 @@ class LibraryStore {
     this.albumTracksLoading = true;
     this.albumTracksError = null;
     try {
-      this.selectedAlbumTracks = await api.getAlbumTracks(album.ratingKey);
+      const tracks = await api.getAlbumTracks(album.ratingKey);
+      this.selectedAlbumTracks = tracks;
+      if (this.selectedAlbum?.ratingKey === album.ratingKey && tracks.length > 0) {
+        const downloadedCount = tracks.filter((tr) => tr.isLocal).length;
+        this.selectedAlbum = {
+          ...this.selectedAlbum,
+          artistRatingKey: this.selectedAlbum.artistRatingKey ?? tracks[0]?.artistRatingKey ?? null,
+          leafCount: this.selectedAlbum.leafCount > 0 ? this.selectedAlbum.leafCount : tracks.length,
+          downloadedCount,
+          isDownloaded: downloadedCount > 0 && downloadedCount >= tracks.length,
+        };
+      }
     } catch (e) {
       const msg = extractErrorMessage(e);
       this.albumTracksError = msg;
@@ -150,6 +161,85 @@ class LibraryStore {
       this.albumTracksLoading = false;
       this.endLoad();
     }
+  }
+
+  resolveAlbumForTrack(track: Track, extraAlbums: Album[] = []): Album | null {
+    const allKnown = [...this.albums, ...extraAlbums];
+    if (track.albumRatingKey) {
+      const found = allKnown.find((a) => a.ratingKey === track.albumRatingKey);
+      if (found) return found;
+      return {
+        provider: track.provider,
+        ratingKey: track.albumRatingKey,
+        artistRatingKey: track.artistRatingKey,
+        artistName: track.artistName,
+        title: track.albumTitle,
+        year: null,
+        thumbKey: track.thumbKey,
+        coverPath: track.coverPath,
+        leafCount: 0,
+        downloadedCount: track.isLocal ? 1 : 0,
+        isDownloaded: track.isLocal,
+        codecSummary: null,
+      };
+    }
+
+    const normTitle = track.albumTitle.trim().toLowerCase();
+    const normArtist = track.artistName.trim().toLowerCase();
+    return (
+      allKnown.find(
+        (a) =>
+          a.title.trim().toLowerCase() === normTitle &&
+          a.artistName.trim().toLowerCase() === normArtist,
+      ) ?? null
+    );
+  }
+
+  async openArtistAlbums(
+    artistRatingKey: string | null | undefined,
+    artistName: string,
+    provider?: MediaProvider,
+  ): Promise<boolean> {
+    let resolvedKey = artistRatingKey?.trim() || null;
+    const normName = artistName.trim().toLowerCase();
+
+    if (!resolvedKey && normName) {
+      if (this.artists.length === 0) {
+        await this.loadArtists();
+      }
+      const matchArtist =
+        (provider
+          ? this.artists.find(
+              (a) => a.provider === provider && a.title.trim().toLowerCase() === normName,
+            )
+          : undefined) ??
+        this.artists.find((a) => a.title.trim().toLowerCase() === normName);
+      if (matchArtist) {
+        resolvedKey = matchArtist.ratingKey;
+      }
+    }
+
+    if (!resolvedKey && normName) {
+      const matchAlbum =
+        (provider
+          ? this.albums.find(
+              (a) =>
+                a.provider === provider &&
+                a.artistRatingKey &&
+                a.artistName.trim().toLowerCase() === normName,
+            )
+          : undefined) ??
+        this.albums.find(
+          (a) => a.artistRatingKey && a.artistName.trim().toLowerCase() === normName,
+        );
+      if (matchAlbum?.artistRatingKey) {
+        resolvedKey = matchAlbum.artistRatingKey;
+      }
+    }
+
+    if (!resolvedKey) return false;
+    void this.loadAlbums({ ratingKey: resolvedKey, title: artistName });
+    return true;
   }
 
   async openPlaylist(playlist: Playlist) {

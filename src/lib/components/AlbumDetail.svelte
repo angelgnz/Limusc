@@ -26,6 +26,17 @@
     void playbackStore.playTrack(track, tracks, index);
   }
 
+  async function openArtist() {
+    const opened = await libraryStore.openArtistAlbums(
+      album.artistRatingKey ?? tracks[0]?.artistRatingKey,
+      album.artistName,
+      album.provider,
+    );
+    if (opened) {
+      uiStore.navigate('albums');
+    }
+  }
+
   function handleDownloadAlbum() {
     if (allLocal) {
       void downloadsStore.removeAlbum(album.ratingKey).then(() => libraryStore.openAlbum(album));
@@ -114,7 +125,14 @@
           {album.title}
         </h1>
         <div class="flex flex-wrap items-center gap-2 text-[13.5px] text-[var(--on-surface-muted)]">
-          <span class="font-medium text-[var(--on-surface)]">{album.artistName}</span>
+          <button
+            type="button"
+            onclick={() => void openArtist()}
+            title={t('view.viewArtistAlbums', { artist: album.artistName })}
+            class="cursor-pointer font-medium text-[var(--on-surface)] transition-colors hover:text-[var(--accent)] hover:underline"
+          >
+            {album.artistName}
+          </button>
           <span>•</span>
           <span class="text-[12px] limusc-mono-nums" style:color="var(--accent)">
             {formatSpecsDetail(firstSpecs)} • Gapless

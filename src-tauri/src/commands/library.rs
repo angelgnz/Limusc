@@ -16,7 +16,13 @@ pub async fn get_albums(
             albums.retain(|a| a.provider == p);
         }
         if let Some(ref ak) = artist_rating_key {
-            albums.retain(|a| a.artist_rating_key.as_deref() == Some(ak.as_str()));
+            albums.retain(|a| {
+                if a.artist_rating_key.as_deref() == Some(ak.as_str()) {
+                    return true;
+                }
+                let fallback_key = format!("local-artist-{}-{}", a.provider, a.artist_name);
+                fallback_key == *ak
+            });
         }
         return Ok(albums);
     }
@@ -123,9 +129,31 @@ pub async fn search_library(
 ) -> AppResult<SearchResults> {
     if state.hub.is_offline_only().await {
         let q = query.trim().to_lowercase();
-        let albums: Vec<Album> = state
-            .db
-            .list_downloaded_albums()?
+        let all_local_albums = state.db.list_downloaded_albums()?;
+        let mut artists: Vec<Artist> = Vec::new();
+        for a in &all_local_albums {
+            if provider.map(|p| a.provider == p).unwrap_or(true)
+                && a.artist_name.to_lowercase().contains(&q)
+            {
+                let key = a
+                    .artist_rating_key
+                    .clone()
+                    .unwrap_or_else(|| format!("local-artist-{}-{}", a.provider, a.artist_name));
+                if let Some(existing) = artists.iter_mut().find(|it| it.rating_key == key) {
+                    existing.album_count = Some(existing.album_count.unwrap_or(0) + 1);
+                } else {
+                    artists.push(Artist {
+                        provider: a.provider,
+                        rating_key: key,
+                        title: a.artist_name.clone(),
+                        thumb_key: a.thumb_key.clone(),
+                        summary: None,
+                        album_count: Some(1),
+                    });
+                }
+            }
+        }
+        let albums: Vec<Album> = all_local_albums
             .into_iter()
             .filter(|a| {
                 provider.map(|p| a.provider == p).unwrap_or(true)
@@ -135,7 +163,7 @@ pub async fn search_library(
             .collect();
         let tracks = state.db.search_offline_tracks(&query, provider)?;
         return Ok(SearchResults {
-            artists: Vec::new(),
+            artists,
             albums,
             tracks,
             playlists: Vec::new(),

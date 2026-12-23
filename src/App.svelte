@@ -36,6 +36,27 @@
   let currentCover = $derived(
     currentTrack ? libraryStore.getCoverUrl(currentTrack.coverPath, currentTrack.thumbKey, 400) : null,
   );
+  let currentTrackAlbum = $derived(
+    currentTrack ? libraryStore.resolveAlbumForTrack(currentTrack, downloadsStore.albums) : null,
+  );
+
+  function openCurrentTrackAlbum() {
+    if (!currentTrackAlbum) return;
+    void libraryStore.openAlbum(currentTrackAlbum);
+    uiStore.navigate('album-detail');
+  }
+
+  async function openCurrentTrackArtist() {
+    if (!currentTrack) return;
+    const opened = await libraryStore.openArtistAlbums(
+      currentTrack.artistRatingKey ?? currentTrackAlbum?.artistRatingKey,
+      currentTrack.artistName,
+      currentTrack.provider,
+    );
+    if (opened) {
+      uiStore.navigate('albums');
+    }
+  }
 
   // Chameleon color extraction whenever the active track's cover changes
   $effect(() => {
@@ -856,7 +877,7 @@
           </section>
         {:else if uiStore.view === 'now-playing'}
           <section
-            class="flex h-full flex-col items-center justify-center p-8 text-center limusc-morph"
+            class="flex h-full flex-col items-center justify-center overflow-y-auto p-8 text-center limusc-morph"
             style:background="var(--bg-tint)"
           >
             {#if currentTrack}
@@ -909,12 +930,42 @@
               <h1 class="mt-5 font-[var(--font-display)] text-[26px] font-bold text-[var(--on-surface)]">
                 {currentTrack.title}
               </h1>
-              <div class="mt-1 text-[14px] text-[var(--on-surface-muted)]">
-                {currentTrack.artistName} · {currentTrack.albumTitle}
+              <div class="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-[14px] text-[var(--on-surface-muted)]">
+                <button
+                  type="button"
+                  onclick={() => void openCurrentTrackArtist()}
+                  title={t('view.viewArtistAlbums', { artist: currentTrack.artistName })}
+                  class="cursor-pointer transition-colors hover:text-[var(--accent)] hover:underline"
+                >
+                  {currentTrack.artistName}
+                </button>
+                <span aria-hidden="true">·</span>
+                {#if currentTrackAlbum}
+                  <button
+                    type="button"
+                    onclick={openCurrentTrackAlbum}
+                    title={t('nowPlaying.goToAlbum')}
+                    class="cursor-pointer transition-colors hover:text-[var(--accent)] hover:underline"
+                  >
+                    {currentTrack.albumTitle}
+                  </button>
+                {:else}
+                  <span>{currentTrack.albumTitle}</span>
+                {/if}
               </div>
               <div class="mt-3 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1 text-[11.5px] limusc-mono-nums" style:color="var(--accent)">
                 {formatSpecsDetail(currentTrack.specs)} · {playbackStore.snapshot.currentSource === 'local' ? t('common.localFile') : t('common.directPlay')} · Gapless
               </div>
+              {#if currentTrackAlbum}
+                <button
+                  type="button"
+                  onclick={openCurrentTrackAlbum}
+                  class="mt-4 flex cursor-pointer items-center gap-2 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3.5 py-1.5 text-[12px] font-medium text-[var(--on-surface)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                >
+                  <Icon name="disc" size={14} />
+                  <span>{t('nowPlaying.goToAlbum')}</span>
+                </button>
+              {/if}
             {:else}
               <Icon name="disc" size={44} class="text-[var(--outline)]" />
               <p class="mt-3 text-[14px] text-[var(--on-surface-muted)]">

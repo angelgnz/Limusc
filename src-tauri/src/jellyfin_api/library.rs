@@ -32,6 +32,8 @@ struct JfItem {
     album_id: Option<String>,
     album_artist: Option<String>,
     #[serde(default)]
+    album_artists: Vec<JfNameId>,
+    #[serde(default)]
     artists: Vec<String>,
     #[serde(default)]
     artist_items: Vec<JfNameId>,
@@ -112,7 +114,11 @@ impl JellyfinClient {
                 let leaf_count = it.child_count.or(it.song_count).unwrap_or(0);
                 let is_downloaded =
                     downloaded_count > 0 && (leaf_count == 0 || downloaded_count >= leaf_count);
-                let artist_rating_key = it.artist_items.first().map(|a| jf_key(&a.id));
+                let artist_rating_key = it
+                    .album_artists
+                    .first()
+                    .or_else(|| it.artist_items.first())
+                    .map(|a| jf_key(&a.id));
                 let artist_name = it
                     .album_artist
                     .or_else(|| it.artists.first().cloned())
@@ -268,7 +274,11 @@ impl JellyfinClient {
                     results.albums.push(Album {
                         provider: MediaProvider::Jellyfin,
                         rating_key,
-                        artist_rating_key: it.artist_items.first().map(|a| jf_key(&a.id)),
+                        artist_rating_key: it
+                            .album_artists
+                            .first()
+                            .or_else(|| it.artist_items.first())
+                            .map(|a| jf_key(&a.id)),
                         artist_name: it
                             .album_artist
                             .or_else(|| it.artists.first().cloned())
@@ -369,7 +379,11 @@ impl JellyfinClient {
                     rating_key,
                     key: format!("/Items/{}", it.id),
                     album_rating_key: it.album_id.as_deref().map(jf_key),
-                    artist_rating_key: it.artist_items.first().map(|a| jf_key(&a.id)),
+                    artist_rating_key: it
+                        .album_artists
+                        .first()
+                        .or_else(|| it.artist_items.first())
+                        .map(|a| jf_key(&a.id)),
                     title: it.name.unwrap_or_else(|| "Pista sin título".into()),
                     artist_name: it
                         .artists
