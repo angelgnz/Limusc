@@ -33,11 +33,31 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "category": "Music",
+    "shortDescription": "Native Linux music client for Plex and Jellyfin",
+    "longDescription": "Native, lightweight Linux music client for Plex and Jellyfin with true gapless playback via libmpv over PipeWire, explicit local SQLite downloads, and adaptive themes.",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
+    "homepage": "https://github.com/angelgnz/Limusc",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.png"
-    ]
+    ],
+    "linux": {
+      "deb": {
+        "section": "sound",
+        "priority": "optional"
+      },
+      "rpm": {
+        "depends": [
+          "webkit2gtk4.1",
+          "gtk3",
+          "mpv-libs",
+          "dbus-libs"
+        ]
+      }
+    }
   }
 }

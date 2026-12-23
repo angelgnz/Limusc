@@ -1,0 +1,192 @@
+name: Release Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-deb-rpm-tarball:
+    name: Build .deb, .rpm, and .tar.gz
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libmpv-dev \
+            libdbus-1-dev \
+            libssl-dev \
+            pkg-config \
+            file
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build Tauri bundles (.deb & .rpm)
+        run: npm run tauri build -- --bundles deb,rpm
+
+      - name: Assemble portable .tar.gz and collect artifacts
+        run: |
+          VERSION=$(jq -r .version src-tauri/tauri.conf.json)
+          PKG_DIR="dist-pkg/limusc-${VERSION}-linux-x86_64"
+          mkdir -p "$PKG_DIR/icons" dist-artifacts
+
+          cp src-tauri/target/release/limusc "$PKG_DIR/limusc"
+          chmod +x "$PKG_DIR/limusc"
+          cp packaging/linux/limusc.desktop "$PKG_DIR/limusc.desktop"
+          cp LICENSE README.md "$PKG_DIR/"
+          cp src-tauri/icons/32x32.png "$PKG_DIR/icons/32x32.png"
+          cp src-tauri/icons/128x128.png "$PKG_DIR/icons/128x128.png"
+          cp src-tauri/icons/128x128@2x.png "$PKG_DIR/icons/256x256.png"
+
+          tar -C dist-pkg -czf "dist-artifacts/limusc-${VERSION}-linux-x86_64.tar.gz" "limusc-${VERSION}-linux-x86_64"
+          cp src-tauri/target/release/bundle/deb/*.deb dist-artifacts/
+          cp src-tauri/target/release/bundle/rpm/*.rpm dist-artifacts/
+          ls -lh dist-artifacts/
+
+      - name: Upload deb, rpm, and tarball artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-deb-rpm-tarball
+          path: dist-artifacts/*
+          if-no-files-found: error
+
+  build-arch:
+    name: Build Arch (.pkg.tar.zst)
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Arch build and runtime dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel \
+            rust \
+            nodejs \
+            npm \
+            mpv \
+            webkit2gtk-4.1 \
+            gtk3 \
+            librsvg \
+            dbus \
+            pkgconf \
+            jq
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build release binary (with embedded frontend)
+        run: npm run tauri build -- --no-bundle
+
+      - name: Package .pkg.tar.zst with makepkg
+        run: |
+          VERSION=$(jq -r .version src-tauri/tauri.conf.json)
+          PKGVER="${VERSION//-/_}"
+
+          id -u builder >/dev/null 2>&1 || useradd -m builder
+          rm -rf /tmp/arch-pkg dist-arch
+          mkdir -p /tmp/arch-pkg dist-arch
+
+          cp src-tauri/target/release/limusc /tmp/arch-pkg/limusc
+          cp packaging/linux/limusc.desktop /tmp/arch-pkg/limusc.desktop
+          cp LICENSE /tmp/arch-pkg/LICENSE
+          cp src-tauri/icons/32x32.png /tmp/arch-pkg/32x32.png
+          cp src-tauri/icons/128x128.png /tmp/arch-pkg/128x128.png
+          cp src-tauri/icons/128x128@2x.png /tmp/arch-pkg/256x256.png
+
+          cat > /tmp/arch-pkg/PKGBUILD <<EOF
+          pkgname=limusc
+          pkgver=${PKGVER}
+          pkgrel=1
+          pkgdesc='Native Linux music client for Plex and Jellyfin'
+          arch=('x86_64')
+          url='https://github.com/angelgnz/Limusc'
+          license=('MIT')
+          depends=('mpv' 'webkit2gtk-4.1' 'gtk3' 'dbus' 'hicolor-icon-theme')
+          options=('!strip' '!debug')
+          source=(
+            'limusc'
+            'limusc.desktop'
+            'LICENSE'
+            '32x32.png'
+            '128x128.png'
+            '256x256.png'
+          )
+          sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+          package() {
+            install -Dm755 "\$srcdir/limusc" "\$pkgdir/usr/bin/limusc"
+            install -Dm644 "\$srcdir/limusc.desktop" "\$pkgdir/usr/share/applications/limusc.desktop"
+            install -Dm644 "\$srcdir/32x32.png" "\$pkgdir/usr/share/icons/hicolor/32x32/apps/limusc.png"
+            install -Dm644 "\$srcdir/128x128.png" "\$pkgdir/usr/share/icons/hicolor/128x128/apps/limusc.png"
+            install -Dm644 "\$srcdir/256x256.png" "\$pkgdir/usr/share/icons/hicolor/256x256/apps/limusc.png"
+            install -Dm644 "\$srcdir/LICENSE" "\$pkgdir/usr/share/licenses/\$pkgname/LICENSE"
+          }
+          EOF
+
+          chown -R builder:builder /tmp/arch-pkg
+          su builder -c "cd /tmp/arch-pkg && makepkg -f --noconfirm"
+
+          cp /tmp/arch-pkg/*.pkg.tar.zst dist-arch/
+          ls -lh dist-arch/
+
+      - name: Upload Arch package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-arch
+          path: dist-arch/*
+          if-no-files-found: error
+
+  publish:
+    name: Collect checksums & publish release
+    runs-on: ubuntu-latest
+    needs: [build-deb-rpm-tarball, build-arch]
+    steps:
+      - name: Download all package artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum *.deb *.rpm *.pkg.tar.zst *.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload combined package bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: limusc-linux-packages
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

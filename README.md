@@ -1,6 +1,6 @@
 # Limusc
 
-**Limusc** (*Libre / Linux Music Client*) es un cliente nativo y ligero de música para **Plex** en Linux, construido con **Tauri v2 + Rust + Svelte 5 + Tailwind CSS v4**. Diseñado para gestores de ventanas *tiling* (Sway, Hyprland, i3), con reproducción **gapless real** mediante `libmpv` sobre **PipeWire**, control explícito de descargas locales en **SQLite** y temas adaptativos (**Camaleón** y **Custom**) en modo **Dark** / **Light**.
+**Limusc** (*Libre / Linux Music Client*) es un cliente nativo y ligero de música para **Plex** y **Jellyfin** en Linux, construido con **Tauri v2 + Rust + Svelte 5 + Tailwind CSS v4**. Diseñado para gestores de ventanas *tiling* (Sway, Hyprland, i3), con reproducción **gapless real** mediante `libmpv` sobre **PipeWire**, control explícito de descargas locales en **SQLite** y temas adaptativos (**Camaleón** y **Custom**) en modo **Dark** / **Light**.
 
 ![Limusc — Vista de Biblioteca](docs/screenshots/01-library.png)
 
@@ -20,7 +20,10 @@
 
 ## Características
 
-- **Autenticación y descubrimiento Plex:** Login mediante PIN/OAuth contra `plex.tv`, descubrimiento de servidores priorizando conexiones locales directas, navegación por Biblioteca / Artistas / Álbumes / Playlists, búsqueda global y reporte de estado `/:timeline` para *scrobbling*.
+- **Soporte nativo y simultáneo para Plex y Jellyfin:**
+  - **Plex:** Login mediante PIN/OAuth contra `plex.tv`, descubrimiento de servidores priorizando conexiones locales directas y reporte de estado `/:timeline` para *scrobbling*.
+  - **Jellyfin:** Conexión mediante usuario/contraseña o **Quick Connect**, con reporte de estado de reproducción.
+  - **Biblioteca unificada:** Ambos servicios pueden permanecer conectados a la vez, con filtro por origen (*Todos* / *Plex* / *Jellyfin*), navegación por Biblioteca / Álbumes / Artistas / Playlists, búsqueda global y cola *gapless* combinada.
 - **Motor de audio *gapless* 100% en Rust (`libmpv2`):**
   - *Direct Play* sin transcodificación innecesaria (FLAC, MP3, OGG, ALAC, etc.).
   - Pre-carga en RAM de las siguientes pistas (`gapless-audio=yes`, `prefetch-playlist=yes`, `cache-on-disk=no`).
@@ -28,9 +31,9 @@
   - Restaura `LC_NUMERIC=C` tras inicializar GTK y desactiva DMA-BUF en WebKitGTK para máxima estabilidad en Linux.
   - **Sin etiquetas `<audio>` en el WebView.**
 - **Descargas explícitas (modelo híbrido):**
-  - Descarga manual de álbumes, pistas o playlists desde el `Part.key` original.
+  - Descarga manual de álbumes, pistas o playlists en su formato original (`Part.key` en Plex o *Direct Play* en Jellyfin).
   - Persistencia en **SQLite** (`~/.local/share/limusc/limusc.db`).
-  - Resolución automática al reproducir: usa `file://...` si el `ratingKey` está descargado localmente, o *Direct Play* desde Plex si no.
+  - Resolución automática al reproducir: usa `file://...` si el `ratingKey` está descargado localmente, o *Direct Play* desde Plex o Jellyfin si no.
   - Interruptor global **Solo Offline**.
 - **Interacción y cola de reproducción:**
   - **Clic izquierdo:** acción directa (entrar al álbum/playlist o reproducir la pista).
@@ -82,8 +85,10 @@
 ```text
 ├── src-tauri/src/
 │   ├── plex_api/          # OAuth PIN, descubrimiento, biblioteca y /:timeline
+│   ├── jellyfin_api/      # Autenticación (contraseña/Quick Connect), biblioteca y reporte de reproducción
+│   ├── providers.rs       # MediaHub unificado para Plex + Jellyfin simultáneos
 │   ├── audio_engine/      # libmpv2 (gapless + PipeWire) y stub (--no-default-features)
-│   ├── download_manager/  # Descargas asíncronas desde Part.key + caché de carátulas
+│   ├── download_manager/  # Descargas asíncronas, caché de carátulas y micro-portadas 16×16
 │   ├── db/                # Esquema SQLite y repositorio local (~/.local/share/limusc)
 │   ├── mpris/             # Servidor D-Bus MPRIS2 (org.mpris.MediaPlayer2.limusc)
 │   ├── commands/          # Comandos IPC #[tauri::command]
@@ -95,10 +100,11 @@
     ├── App.svelte         # Orquestación de vistas, eventos, atajos e IPC
     └── lib/
         ├── api/           # Invocación de comandos y suscripción a eventos Tauri
+        ├── i18n/          # Localización Español / English
         ├── stores/        # Estado reactivo Svelte 5 (incl. drag y theme)
         ├── types/         # Interfaces TypeScript espejo de models.rs
-        ├── utils/         # Extracción HSL saturada y formateo técnico
-        └── components/    # TopBar, Sidebar, LibraryGrid, AlbumDetail, QueuePanel, ActionMenu, DragGhost, PlayerBar, MiniPlayer, CommandPalette, ShortcutsModal, AuthScreen, SettingsView
+        ├── utils/         # Extracción HSL saturada, coverImg y formateo técnico
+        └── components/    # TopBar, Sidebar, LibraryOverview, LibraryGrid, AlbumDetail, QueuePanel, ActionMenu, DragGhost, PlayerBar, MiniPlayer, CommandPalette, ShortcutsModal, AuthScreen, SettingsView
 ```
 
 ## Requisitos del sistema (Linux)
