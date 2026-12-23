@@ -6,7 +6,7 @@ use crate::models::SystemPalette;
 pub fn default_palette_path() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from(".config"))
-        .join("tono")
+        .join("limusc")
         .join("palette.json")
 }
 

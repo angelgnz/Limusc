@@ -1,4 +1,5 @@
 import type { AudioSpecs } from '../types';
+import { t } from '../i18n/index.svelte';
 
 export function formatTimeMs(ms: number | null | undefined): string {
   if (!ms || ms < 0 || !Number.isFinite(ms)) return '00:00';
@@ -27,7 +28,7 @@ export function formatSpecsShort(specs: AudioSpecs | null | undefined): string {
 }
 
 export function formatSpecsDetail(specs: AudioSpecs | null | undefined): string {
-  if (!specs) return 'Audio directo';
+  if (!specs) return t('format.directAudio');
   const codec = (specs.codec || 'audio').toUpperCase();
   if (specs.bitDepth && specs.sampleRateHz) {
     const khz = (specs.sampleRateHz / 1000).toFixed(specs.sampleRateHz % 1000 === 0 ? 0 : 1);

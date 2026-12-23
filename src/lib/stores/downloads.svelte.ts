@@ -70,6 +70,28 @@ class DownloadsStore {
     }
   }
 
+  async downloadPlaylist(playlistRatingKey: string): Promise<number> {
+    this.error = null;
+    try {
+      return await api.downloadPlaylist(playlistRatingKey);
+    } catch (e) {
+      this.error = extractErrorMessage(e);
+      return 0;
+    }
+  }
+
+  async removePlaylistDownloads(playlistRatingKey: string): Promise<number> {
+    this.error = null;
+    try {
+      const removed = await api.removePlaylistDownloads(playlistRatingKey);
+      await this.refresh();
+      return removed;
+    } catch (e) {
+      this.error = extractErrorMessage(e);
+      return 0;
+    }
+  }
+
   async removeTrack(ratingKey: string) {
     this.error = null;
     try {

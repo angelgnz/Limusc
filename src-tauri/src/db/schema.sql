@@ -3,6 +3,7 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS downloaded_tracks (
     rating_key        TEXT PRIMARY KEY,
+    provider          TEXT NOT NULL DEFAULT 'plex',
     album_rating_key  TEXT,
     artist_rating_key TEXT,
     title             TEXT NOT NULL,
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS downloaded_tracks (
 
 CREATE TABLE IF NOT EXISTS downloaded_albums (
     rating_key              TEXT PRIMARY KEY,
+    provider                TEXT NOT NULL DEFAULT 'plex',
     artist_rating_key       TEXT,
     artist_name             TEXT NOT NULL,
     title                   TEXT NOT NULL,
@@ -42,7 +44,8 @@ CREATE TABLE IF NOT EXISTS cover_cache (
     thumb_key        TEXT PRIMARY KEY,
     local_path       TEXT NOT NULL,
     byte_size        INTEGER NOT NULL DEFAULT 0,
-    last_accessed_at INTEGER NOT NULL
+    last_accessed_at INTEGER NOT NULL,
+    micro_cover      TEXT
 );
 
 CREATE TABLE IF NOT EXISTS app_settings (

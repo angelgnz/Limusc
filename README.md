@@ -1,26 +1,33 @@
-# Tono
+# Limusc
 
-Cliente nativo y ligero de música para **Plex** en Linux, construido con **Tauri v2 + Rust + Svelte 5 + Tailwind CSS v4**. Diseñado para gestores de ventanas *tiling* (Sway, Hyprland, i3), con reproducción **gapless real** mediante `libmpv` sobre **PipeWire**, control explícito de descargas locales en **SQLite** e interfaz camaleónica orientada a teclado.
+**Limusc** (*Libre / Linux Music Client*) es un cliente nativo y ligero de música para **Plex** en Linux, construido con **Tauri v2 + Rust + Svelte 5 + Tailwind CSS v4**. Diseñado para gestores de ventanas *tiling* (Sway, Hyprland, i3), con reproducción **gapless real** mediante `libmpv` sobre **PipeWire**, control explícito de descargas locales en **SQLite** y temas adaptativos (**Camaleón** y **Custom**) en modo **Dark** / **Light**.
 
-## Características (MVP)
+## Características
 
 - **Autenticación y descubrimiento Plex:** Login mediante PIN/OAuth contra `plex.tv`, descubrimiento de servidores priorizando conexiones locales directas, navegación por Biblioteca / Artistas / Álbumes / Playlists, búsqueda global y reporte de estado `/:timeline` para *scrobbling*.
 - **Motor de audio *gapless* 100% en Rust (`libmpv2`):**
   - *Direct Play* sin transcodificación innecesaria (FLAC, MP3, OGG, ALAC, etc.).
   - Pre-carga en RAM de las siguientes pistas (`gapless-audio=yes`, `prefetch-playlist=yes`, `cache-on-disk=no`).
   - Salida nativa compatible con **PipeWire** (`ao=pipewire,pulse,alsa`).
+  - Restaura `LC_NUMERIC=C` tras inicializar GTK y desactiva DMA-BUF en WebKitGTK para máxima estabilidad en Linux.
   - **Sin etiquetas `<audio>` en el WebView.**
 - **Descargas explícitas (modelo híbrido):**
-  - Descarga manual de álbumes o pistas desde el `Part.key` original.
-  - Persistencia en **SQLite** (`downloaded_tracks`, `downloaded_albums`, `cover_cache`, `app_settings`).
+  - Descarga manual de álbumes, pistas o playlists desde el `Part.key` original.
+  - Persistencia en **SQLite** (`~/.local/share/limusc/limusc.db`).
   - Resolución automática al reproducir: usa `file://...` si el `ratingKey` está descargado localmente, o *Direct Play* desde Plex si no.
   - Interruptor global **Solo Offline**.
+- **Interacción y cola de reproducción:**
+  - **Clic izquierdo:** acción directa (entrar al álbum/playlist o reproducir la pista).
+  - **Clic derecho:** menú contextual con *Ver pistas*, *Reproducir*, *Reproducir siguiente*, *Agregar a la cola*, *Descargar offline* y *Quitar copia local*.
+  - **Drag & Drop por puntero:** arrastra álbumes, pistas o playlists hacia *Siguiente en cola* (sin selección de texto).
+  - **Reordenar y limpiar la cola:** handle de arrastre, botones `↑`/`↓`, `×` para quitar y botón *Limpiar* sincronizados con el pre-buffer en RAM de `libmpv`.
 - **Integración nativa con Linux:**
-  - **MPRIS2 vía D-Bus** (`org.mpris.MediaPlayer2.tono`) para teclas multimedia y `playerctl`.
+  - **MPRIS2 vía D-Bus** (`org.mpris.MediaPlayer2.limusc`) para teclas multimedia y `playerctl`.
   - Caché ligero en disco únicamente para miniaturas de carátulas servidas con `convertFileSrc`.
-- **UI camaleónica y *Mini-Player*:**
-  - **Modo Carátula:** extrae 3 tonos dominantes de la portada actual para teñir dinámicamente las variables CSS.
-  - **Modo Sistema:** sincroniza la paleta desde `~/.config/tono/palette.json` (o `.css`).
+- **Temas y Mini-Player:**
+  - **Apariencia general:** **Dark** / **Light** (en *Ajustes*).
+  - **Camaleón:** extrae 3 tonos saturados de la portada en reproducción con ajuste de contraste WCAG automático.
+  - **Custom:** selector de colores (*Acento*, *Secundario*, *Terciario*) y presets rápidos.
   - Redimensionado limpio a modo **Mini-Player** (`Ctrl+M` o ventana `< 480px`).
 
 ### Exclusiones explícitas
@@ -39,7 +46,7 @@ Cliente nativo y ligero de música para **Plex** en Linux, construido con **Taur
 | `Space` | Pausar / reanudar reproducción |
 | `d` | Descargar o eliminar copia local del elemento seleccionado |
 | `Ctrl+M` | Alternar modo Mini-Player |
-| `Esc` | Cerrar paleta o volver desde el detalle de álbum |
+| `Esc` | Cerrar paleta/menú, cancelar arrastre o volver desde el detalle |
 
 ## Arquitectura
 
@@ -48,22 +55,21 @@ Cliente nativo y ligero de música para **Plex** en Linux, construido con **Taur
 │   ├── plex_api/          # OAuth PIN, descubrimiento, biblioteca y /:timeline
 │   ├── audio_engine/      # libmpv2 (gapless + PipeWire) y stub (--no-default-features)
 │   ├── download_manager/  # Descargas asíncronas desde Part.key + caché de carátulas
-│   ├── db/                # Esquema SQLite y repositorio local
-│   ├── mpris/             # Servidor D-Bus MPRIS2 (mpris-server)
-│   ├── theme/             # Carga de paleta externa JSON/CSS para Linux
+│   ├── db/                # Esquema SQLite y repositorio local (~/.local/share/limusc)
+│   ├── mpris/             # Servidor D-Bus MPRIS2 (org.mpris.MediaPlayer2.limusc)
 │   ├── commands/          # Comandos IPC #[tauri::command]
 │   ├── error.rs           # Errores tipados serializables
 │   ├── models.rs          # Tipos compartidos Rust ↔ TypeScript
 │   └── lib.rs / main.rs   # Arranque de Tauri v2
 └── src/
-    ├── app.css            # Tokens Tono y estilos base Tailwind v4
-    ├── App.svelte         # Orquestación de vistas, eventos e IPC
+    ├── app.css            # Tokens Limusc (Dark/Light) y estilos Tailwind v4
+    ├── App.svelte         # Orquestación de vistas, eventos, atajos e IPC
     └── lib/
         ├── api/           # Invocación de comandos y suscripción a eventos Tauri
-        ├── stores/        # Estado reactivo con runes de Svelte 5
+        ├── stores/        # Estado reactivo Svelte 5 (incl. drag y theme)
         ├── types/         # Interfaces TypeScript espejo de models.rs
-        ├── utils/         # Extracción de color y formateo técnico
-        └── components/    # TopBar, Sidebar, LibraryGrid, AlbumDetail, QueuePanel, PlayerBar, MiniPlayer, CommandPalette, AuthScreen, SettingsView
+        ├── utils/         # Extracción HSL saturada y formateo técnico
+        └── components/    # TopBar, Sidebar, LibraryGrid, AlbumDetail, QueuePanel, ActionMenu, DragGhost, PlayerBar, MiniPlayer, CommandPalette, AuthScreen, SettingsView
 ```
 
 ## Requisitos del sistema (Linux)
@@ -103,26 +109,6 @@ cd src-tauri && cargo check && cargo test
 
 # Verificar y probar backend Rust (sin libmpv)
 cd src-tauri && cargo check --no-default-features && cargo test --no-default-features
-```
-
-## Paleta externa (Modo Sistema)
-
-Crea `~/.config/tono/palette.json` para sincronizar Tono con tu entorno Linux:
-
-```json
-{
-  "name": "Nord Polar",
-  "primary": "#8FCFF2",
-  "onPrimary": "#10161D",
-  "secondary": "#A3BE8C",
-  "tertiary": "#EBCB8B",
-  "background": "#151920",
-  "surface": "#1B2029",
-  "surfaceContainer": "#232934",
-  "onSurface": "#ECEFF4",
-  "onSurfaceVariant": "#A5B0C0",
-  "outlineVariant": "#36404F"
-}
 ```
 
 ## Licencia

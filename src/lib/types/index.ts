@@ -1,5 +1,8 @@
 // Mirrors src-tauri/src/models.rs (camelCase via serde)
 
+export type MediaProvider = 'plex' | 'jellyfin';
+export type ProviderFilter = 'all' | MediaProvider;
+
 export interface AppErrorPayload {
   code: string;
   message: string;
@@ -49,9 +52,39 @@ export interface PlexSession {
   audioBackend: string;
 }
 
+export interface JellyfinPublicInfo {
+  serverName: string;
+  id: string;
+  version: string | null;
+  quickConnectEnabled: boolean;
+}
+
+export interface JellyfinQuickConnectInit {
+  secret: string;
+  code: string;
+}
+
+export interface JellyfinQuickConnectPoll {
+  authenticated: boolean;
+  username: string | null;
+  serverName: string | null;
+}
+
+export interface JellyfinSession {
+  authenticated: boolean;
+  serverUrl: string | null;
+  serverId: string | null;
+  serverName: string | null;
+  userId: string | null;
+  username: string | null;
+}
+
 export interface ConnectionStatusEvent {
   connected: boolean;
+  plexConnected: boolean;
+  jellyfinConnected: boolean;
   serverName: string | null;
+  jellyfinServerName: string | null;
   isLocal: boolean;
   isRelay: boolean;
   offlineOnly: boolean;
@@ -68,6 +101,7 @@ export interface AudioSpecs {
 }
 
 export interface Artist {
+  provider: MediaProvider;
   ratingKey: string;
   title: string;
   thumbKey: string | null;
@@ -75,7 +109,13 @@ export interface Artist {
   albumCount: number | null;
 }
 
+export interface CoverAsset {
+  path: string;
+  placeholder: string | null;
+}
+
 export interface Album {
+  provider: MediaProvider;
   ratingKey: string;
   artistRatingKey: string | null;
   artistName: string;
@@ -83,6 +123,7 @@ export interface Album {
   year: number | null;
   thumbKey: string | null;
   coverPath: string | null;
+  coverPlaceholder?: string | null;
   leafCount: number;
   downloadedCount: number;
   isDownloaded: boolean;
@@ -90,6 +131,7 @@ export interface Album {
 }
 
 export interface Track {
+  provider: MediaProvider;
   ratingKey: string;
   key: string;
   albumRatingKey: string | null;
@@ -110,6 +152,7 @@ export interface Track {
 }
 
 export interface Playlist {
+  provider: MediaProvider;
   ratingKey: string;
   title: string;
   leafCount: number;
@@ -165,6 +208,7 @@ export interface TrackChangedEvent {
 }
 
 export interface DownloadedTrackRecord {
+  provider: MediaProvider;
   ratingKey: string;
   albumRatingKey: string | null;
   artistRatingKey: string | null;
@@ -225,5 +269,13 @@ export interface SystemPalette {
   outlineVariant: string;
 }
 
-export type ThemeMode = 'cover' | 'system';
+export type ThemeMode = 'chameleon' | 'custom';
+export type ColorScheme = 'dark' | 'light';
+
+export interface CustomThemeColors {
+  accent: string;
+  secondary: string;
+  tertiary: string;
+}
+
 export type ViewId = 'now-playing' | 'library' | 'artists' | 'albums' | 'playlists' | 'downloads' | 'settings' | 'album-detail' | 'playlist-detail';

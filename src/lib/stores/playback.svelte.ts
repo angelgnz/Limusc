@@ -102,9 +102,66 @@ class PlaybackStore {
     }
   }
 
+  async playPlaylist(playlistRatingKey: string, startIndex = 0) {
+    this.lastError = null;
+    try {
+      await api.playPlaylist(playlistRatingKey, startIndex);
+    } catch (e) {
+      this.lastError = extractErrorMessage(e);
+    }
+  }
+
   async enqueue(track: Track, playNext = false) {
     try {
       await api.enqueueTrack(track, playNext);
+    } catch (e) {
+      this.lastError = extractErrorMessage(e);
+    }
+  }
+
+  async enqueueTracks(tracks: Track[], playNext = false, insertAt?: number) {
+    try {
+      await api.enqueueTracks(tracks, playNext, insertAt);
+    } catch (e) {
+      this.lastError = extractErrorMessage(e);
+    }
+  }
+
+  async enqueueAlbum(albumRatingKey: string, playNext = false, insertAt?: number) {
+    try {
+      await api.enqueueAlbum(albumRatingKey, playNext, insertAt);
+    } catch (e) {
+      this.lastError = extractErrorMessage(e);
+    }
+  }
+
+  async enqueuePlaylist(playlistRatingKey: string, playNext = false, insertAt?: number) {
+    try {
+      await api.enqueuePlaylist(playlistRatingKey, playNext, insertAt);
+    } catch (e) {
+      this.lastError = extractErrorMessage(e);
+    }
+  }
+
+  async removeQueueItem(index: number) {
+    try {
+      await api.removeQueueItem(index);
+    } catch (e) {
+      this.lastError = extractErrorMessage(e);
+    }
+  }
+
+  async reorderQueueItem(from: number, to: number) {
+    try {
+      await api.reorderQueueItem(from, to);
+    } catch (e) {
+      this.lastError = extractErrorMessage(e);
+    }
+  }
+
+  async clearUpcoming() {
+    try {
+      await api.clearUpcomingQueue();
     } catch (e) {
       this.lastError = extractErrorMessage(e);
     }

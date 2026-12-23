@@ -1,12 +1,12 @@
 name: Solicitud de funcionalidad
-description: Proponer una mejora ligera compatible con el alcance de Tono
+description: Proponer una mejora ligera compatible con el alcance de Limusc
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: >
-        Tono mantiene un alcance sobrio y ligero. No se aceptan funciones propietarias de Plexamp
+        Limusc mantiene un alcance sobrio y ligero. No se aceptan funciones propietarias de Plexamp
         (Sonic Analysis, radios sónicas, Sweet Fades, ecualizador paramétrico complejo, Plex Cast)
         ni caché predictiva automática de audio en disco.
 

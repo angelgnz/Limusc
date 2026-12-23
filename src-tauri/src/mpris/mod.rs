@@ -11,12 +11,12 @@ use tracing::{info, warn};
 use crate::audio_engine::{AudioCommand, AudioEngine, MprisNotification};
 use crate::models::{PlaybackStateSnapshot, PlaybackStatus};
 
-struct TonoMpris {
+struct LimuscMpris {
     engine: AudioEngine,
     snapshot: Arc<RwLock<PlaybackStateSnapshot>>,
 }
 
-impl RootInterface for TonoMpris {
+impl RootInterface for LimuscMpris {
     async fn raise(&self) -> fdo::Result<()> {
         Ok(())
     }
@@ -51,11 +51,11 @@ impl RootInterface for TonoMpris {
     }
 
     async fn identity(&self) -> fdo::Result<String> {
-        Ok("Tono".to_string())
+        Ok("Limusc".to_string())
     }
 
     async fn desktop_entry(&self) -> fdo::Result<String> {
-        Ok("tono".to_string())
+        Ok("limusc".to_string())
     }
 
     async fn supported_uri_schemes(&self) -> fdo::Result<Vec<String>> {
@@ -73,7 +73,7 @@ impl RootInterface for TonoMpris {
     }
 }
 
-impl PlayerInterface for TonoMpris {
+impl PlayerInterface for LimuscMpris {
     async fn next(&self) -> fdo::Result<()> {
         let _ = self.engine.send(AudioCommand::Next);
         Ok(())
@@ -226,7 +226,7 @@ fn build_metadata(snap: &PlaybackStateSnapshot) -> Metadata {
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
         .collect();
-    let track_path = format!("/dev/tono/player/track/{}", if safe_id.is_empty() { "0" } else { &safe_id });
+    let track_path = format!("/dev/limusc/player/track/{}", if safe_id.is_empty() { "0" } else { &safe_id });
     let track_id = TrackId::try_from(track_path).unwrap_or(TrackId::NO_TRACK);
 
     let mut builder = Metadata::builder()
@@ -250,14 +250,14 @@ pub fn spawn_mpris_server(
     tauri::async_runtime::spawn(async move {
         let initial = engine.snapshot().await;
         let snapshot = Arc::new(RwLock::new(initial));
-        let iface = TonoMpris {
+        let iface = LimuscMpris {
             engine,
             snapshot: Arc::clone(&snapshot),
         };
 
-        let server = match Server::new("tono", iface).await {
+        let server = match Server::new("limusc", iface).await {
             Ok(s) => {
-                info!("MPRIS2 D-Bus server registered at org.mpris.MediaPlayer2.tono");
+                info!("MPRIS2 D-Bus server registered at org.mpris.MediaPlayer2.limusc");
                 s
             }
             Err(err) => {

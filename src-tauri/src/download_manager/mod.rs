@@ -1,4 +1,7 @@
+pub mod micro_cover;
+
 use std::collections::hash_map::DefaultHasher;
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,10 +15,13 @@ use tracing::{debug, error, info};
 
 use crate::db::Database;
 use crate::error::{AppError, AppResult};
-use crate::models::{Album, DownloadProgressEvent, DownloadStatus, DownloadedTrackRecord, Track};
-use crate::plex_api::PlexClient;
+use crate::models::{
+    Album, CoverAsset, DownloadProgressEvent, DownloadStatus, DownloadedTrackRecord, Track,
+};
+use crate::providers::MediaHub;
 
 const MAX_CONCURRENT_DOWNLOADS: usize = 2;
+const MAX_CONCURRENT_COVER_FETCHES: usize = 6;
 
 #[derive(Debug)]
 struct DownloadJob {
@@ -23,25 +29,79 @@ struct DownloadJob {
     album_meta: Option<Album>,
 }
 
+pub fn cover_cache_key(thumb_key: &str, size: u32) -> String {
+    if size <= 256 {
+        thumb_key.to_string()
+    } else {
+        format!("{thumb_key}@{size}")
+    }
+}
+
 #[derive(Clone)]
 pub struct DownloadManager {
     tx: mpsc::UnboundedSender<DownloadJob>,
+    cover_semaphore: Arc<Semaphore>,
     db: Database,
-    plex: PlexClient,
+    hub: MediaHub,
     app: AppHandle,
 }
 
 impl DownloadManager {
-    pub fn spawn(app: AppHandle, db: Database, plex: PlexClient) -> Self {
+    pub fn spawn(app: AppHandle, db: Database, hub: MediaHub) -> Self {
         let (tx, mut rx) = mpsc::unbounded_channel::<DownloadJob>();
         let semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_DOWNLOADS));
+        let cover_semaphore = Arc::new(Semaphore::new(MAX_CONCURRENT_COVER_FETCHES));
 
         let mgr = Self {
             tx,
+            cover_semaphore,
             db: db.clone(),
-            plex: plex.clone(),
+            hub: hub.clone(),
             app: app.clone(),
         };
+
+        // Low-priority background backfill for already-cached covers missing micro_cover.
+        let bf_app = app.clone();
+        let bf_db = db.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            for _ in 0..25 {
+                let db_list = bf_db.clone();
+                let missing = match tokio::task::spawn_blocking(move || {
+                    db_list.list_covers_missing_micro(40)
+                })
+                .await
+                {
+                    Ok(Ok(rows)) => rows,
+                    _ => break,
+                };
+                if missing.is_empty() {
+                    break;
+                }
+                let db_work = bf_db.clone();
+                let batch = tokio::task::spawn_blocking(move || {
+                    let mut out = HashMap::new();
+                    for (thumb_key, local_path) in missing {
+                        let Ok(bytes) = std::fs::read(&local_path) else {
+                            continue;
+                        };
+                        if let Some(uri) = micro_cover::build_micro_cover_data_uri(&bytes) {
+                            let _ = db_work.set_cover_micro(&thumb_key, &uri);
+                            out.insert(thumb_key, uri);
+                        }
+                    }
+                    out
+                })
+                .await
+                .unwrap_or_default();
+                if !batch.is_empty() {
+                    let _ = bf_app.emit("covers:placeholders", &batch);
+                } else {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        });
 
         tauri::async_runtime::spawn(async move {
             while let Some(job) = rx.recv().await {
@@ -49,11 +109,11 @@ impl DownloadManager {
                 let Ok(permit) = permit else { break };
                 let app_c = app.clone();
                 let db_c = db.clone();
-                let plex_c = plex.clone();
+                let hub_c = hub.clone();
 
                 tauri::async_runtime::spawn(async move {
                     let _permit = permit;
-                    if let Err(err) = execute_download(&app_c, &db_c, &plex_c, &job).await {
+                    if let Err(err) = execute_download(&app_c, &db_c, &hub_c, &job).await {
                         error!("Download failed for {}: {err}", job.track.title);
                         let _ = app_c.emit(
                             "download:progress",
@@ -104,11 +164,56 @@ impl DownloadManager {
     }
 
     /// Lightweight disk cache for cover thumbnails only (never audio).
-    pub async fn get_or_fetch_cover(&self, thumb_key: &str, size: u32) -> AppResult<String> {
-        if let Some(existing) = self.db.get_cached_cover(thumb_key)? {
-            return Ok(existing);
+    pub async fn get_or_fetch_cover(&self, thumb_key: &str, size: u32) -> AppResult<CoverAsset> {
+        let cache_key = cover_cache_key(thumb_key, size);
+        let db = self.db.clone();
+        let key = cache_key.clone();
+        let existing = tokio::task::spawn_blocking(move || db.get_cached_cover_entry(&key))
+            .await
+            .map_err(|e| AppError::Download(e.to_string()))??;
+        if let Some((path, micro)) = existing {
+            if size <= 256 && micro.is_none() {
+                let db_m = self.db.clone();
+                let key_m = cache_key.clone();
+                let path_m = path.clone();
+                let generated = tokio::task::spawn_blocking(move || {
+                    let bytes = std::fs::read(&path_m).ok()?;
+                    let uri = micro_cover::build_micro_cover_data_uri(&bytes)?;
+                    let _ = db_m.set_cover_micro(&key_m, &uri);
+                    Some(uri)
+                })
+                .await
+                .unwrap_or(None);
+                return Ok(CoverAsset {
+                    path,
+                    placeholder: generated,
+                });
+            }
+            return Ok(CoverAsset {
+                path,
+                placeholder: micro,
+            });
         }
-        fetch_and_cache_cover(&self.db, &self.plex, thumb_key, size).await
+
+        let _permit = self
+            .cover_semaphore
+            .acquire()
+            .await
+            .map_err(|_| AppError::Download("Semáforo de carátulas cerrado".into()))?;
+
+        let db = self.db.clone();
+        let key = cache_key.clone();
+        let existing = tokio::task::spawn_blocking(move || db.get_cached_cover_entry(&key))
+            .await
+            .map_err(|e| AppError::Download(e.to_string()))??;
+        if let Some((path, micro)) = existing {
+            return Ok(CoverAsset {
+                path,
+                placeholder: micro,
+            });
+        }
+
+        fetch_and_cache_cover(&self.db, &self.hub, thumb_key, &cache_key, size).await
     }
 }
 
@@ -145,12 +250,13 @@ fn now_unix() -> i64 {
 
 async fn fetch_and_cache_cover(
     db: &Database,
-    plex: &PlexClient,
+    hub: &MediaHub,
     thumb_key: &str,
+    cache_key: &str,
     size: u32,
-) -> AppResult<String> {
-    let url = plex.build_thumb_url(thumb_key, size).await?;
-    let resp = plex.http().get(&url).send().await?;
+) -> AppResult<CoverAsset> {
+    let url = hub.build_thumb_url(thumb_key, size).await?;
+    let resp = hub.plex.http().get(&url).send().await?;
     if !resp.status().is_success() {
         return Err(AppError::Download(format!(
             "No se pudo descargar carátula ({})",
@@ -162,26 +268,40 @@ async fn fetch_and_cache_cover(
     let dest: PathBuf = db.covers_dir().join(file_name);
     tokio::fs::write(&dest, &bytes).await?;
     let dest_str = dest.to_string_lossy().into_owned();
-    db.upsert_cached_cover(thumb_key, &dest_str, bytes.len() as u64)?;
-    Ok(dest_str)
+    let db_c = db.clone();
+    let key_c = cache_key.to_string();
+    let path_c = dest_str.clone();
+    let byte_size = bytes.len() as u64;
+    let should_gen_micro = size <= 256;
+    let placeholder = tokio::task::spawn_blocking(move || -> AppResult<Option<String>> {
+        let micro = if should_gen_micro {
+            micro_cover::build_micro_cover_data_uri(&bytes)
+        } else {
+            None
+        };
+        db_c.upsert_cached_cover(&key_c, &path_c, byte_size, micro.as_deref())?;
+        Ok(micro)
+    })
+    .await
+    .map_err(|e| AppError::Download(e.to_string()))??;
+    Ok(CoverAsset {
+        path: dest_str,
+        placeholder,
+    })
 }
 
 async fn execute_download(
     app: &AppHandle,
     db: &Database,
-    plex: &PlexClient,
+    hub: &MediaHub,
     job: &DownloadJob,
 ) -> AppResult<()> {
     let track = &job.track;
-    if track.part_key.is_empty() {
-        return Err(AppError::Download("La pista no contiene Part.key".into()));
-    }
-
-    let url = plex.build_direct_play_url(&track.part_key).await?;
-    let resp = plex.http().get(&url).send().await?;
+    let url = hub.build_direct_play_url(track).await?;
+    let resp = hub.plex.http().get(&url).send().await?;
     if !resp.status().is_success() {
         return Err(AppError::Download(format!(
-            "Plex respondió {} al descargar {}",
+            "Servidor respondió {} al descargar {}",
             resp.status(),
             track.title
         )));
@@ -203,9 +323,10 @@ async fn execute_download(
         })
         .unwrap_or("flac");
 
+    let provider_dir = track.provider.as_str();
     let artist_dir = sanitize_segment(track.artist_rating_key.as_deref().unwrap_or("artist"));
     let album_dir = sanitize_segment(track.album_rating_key.as_deref().unwrap_or("album"));
-    let target_dir = db.downloads_dir().join(artist_dir).join(album_dir);
+    let target_dir = db.downloads_dir().join(provider_dir).join(artist_dir).join(album_dir);
     tokio::fs::create_dir_all(&target_dir).await?;
 
     let final_path = target_dir.join(format!("{}.{}", sanitize_segment(&track.rating_key), ext));
@@ -252,8 +373,8 @@ async fn execute_download(
     let cover_path = if let Some(ref thumb) = track.thumb_key.as_ref().or_else(|| {
         job.album_meta.as_ref().and_then(|a| a.thumb_key.as_ref())
     }) {
-        match fetch_and_cache_cover(db, plex, thumb, 512).await {
-            Ok(p) => Some(p),
+        match fetch_and_cache_cover(db, hub, thumb, &cover_cache_key(thumb, 512), 512).await {
+            Ok(asset) => Some(asset.path),
             Err(err) => {
                 debug!("Cover fetch skipped during download: {err}");
                 None
@@ -264,6 +385,7 @@ async fn execute_download(
     };
 
     let record = DownloadedTrackRecord {
+        provider: track.provider,
         rating_key: track.rating_key.clone(),
         album_rating_key: track.album_rating_key.clone(),
         artist_rating_key: track.artist_rating_key.clone(),
@@ -289,6 +411,7 @@ async fn execute_download(
 
     if let (Some(ref album_key), Some(ref album)) = (&track.album_rating_key, &job.album_meta) {
         let _ = db.refresh_downloaded_album_summary(
+            album.provider,
             album_key,
             album.artist_rating_key.as_deref(),
             &album.artist_name,
