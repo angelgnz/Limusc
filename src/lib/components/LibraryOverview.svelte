@@ -8,6 +8,7 @@
   import type { Album, ProviderFilter } from '../types';
   import { formatBitDepthRate, formatBytes, formatTimeMs } from '../utils/format';
   import Icon from './Icon.svelte';
+  import { t } from '../i18n/index.svelte';
 
   interface Props {
     onRetry: () => void;
@@ -66,7 +67,7 @@
       void downloadsStore.removeAlbum(album.ratingKey).then(() => libraryStore.loadAlbums());
     } else {
       void downloadsStore.downloadAlbum(album);
-      uiStore.showToast(`Encolado para descarga: ${album.title}`);
+      uiStore.showToast(t('toast.downloadQueued', { title: album.title }));
     }
   }
 </script>
@@ -75,10 +76,15 @@
   <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--outline-variant)] px-5 py-3.5">
     <div class="flex flex-wrap items-baseline gap-3">
       <h1 class="font-[var(--font-display)] text-[22px] font-bold tracking-[-0.02em] text-[var(--on-surface)]">
-        Biblioteca
+        {t('nav.library')}
       </h1>
       <span class="text-[12px] text-[var(--on-surface-muted)] limusc-mono-nums">
-        {libraryStore.albums.length} álbumes · {libraryStore.artists.length} artistas · {libraryStore.playlists.length} playlists · {downloadsStore.albums.length} offline
+        {t('view.overviewSummary', {
+          albums: t('common.albums', { count: libraryStore.albums.length }),
+          artists: t('common.artists', { count: libraryStore.artists.length }),
+          playlists: t('common.playlists', { count: libraryStore.playlists.length }),
+          offline: t('common.offlineCount', { count: downloadsStore.albums.length }),
+        })}
       </span>
     </div>
 
@@ -87,10 +93,10 @@
         <div
           class="flex items-center rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-0.5 text-[11px]"
           role="group"
-          aria-label="Filtrar proveedor"
+          aria-label={t('view.filterProvider')}
         >
           {#each [
-            { id: 'all', label: 'Todos' },
+            { id: 'all', label: t('common.all') },
             { id: 'plex', label: 'Plex' },
             { id: 'jellyfin', label: 'Jellyfin' },
           ] as opt (opt.id)}
@@ -109,16 +115,16 @@
       {/if}
 
       <div class="hidden items-center gap-2 text-[11px] text-[var(--on-surface-muted)] sm:flex">
-        <span class="limusc-kbd">j/k</span><span>mover</span>
-        <span class="limusc-kbd">d</span><span>descarga</span>
-        <span class="limusc-kbd">Enter</span><span>abrir</span>
+        <span class="limusc-kbd">j/k</span><span>{t('view.hintMove')}</span>
+        <span class="limusc-kbd">d</span><span>{t('view.hintDownload')}</span>
+        <span class="limusc-kbd">Enter</span><span>{t('view.hintOpen')}</span>
       </div>
     </div>
   </div>
 
   <div class="flex-1 overflow-y-auto px-5 py-5">
     {#if initialLoading}
-      <div class="flex flex-col gap-6" aria-busy="true" aria-label="Cargando biblioteca">
+      <div class="flex flex-col gap-6" aria-busy="true" aria-label={t('view.libraryLoading')}>
         <div class="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
           {#each Array(5) as _, i (i)}
             <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-2.5">
@@ -139,22 +145,22 @@
         class="flex flex-col items-center justify-center rounded-[4px] border border-[var(--error)] bg-[var(--error-container)]/40 px-6 py-16 text-center"
       >
         <Icon name="alert-triangle" size={28} class="text-[var(--error)]" />
-        <p class="mt-3 text-[13.5px] font-medium text-[var(--on-surface)]">No se pudo cargar la biblioteca</p>
+        <p class="mt-3 text-[13.5px] font-medium text-[var(--on-surface)]">{t('view.libraryLoadError')}</p>
         <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">{libraryStore.albumsError}</p>
         <button
           type="button"
           onclick={onRetry}
           class="mt-4 rounded-[4px] border border-[var(--error)] px-3 py-1.5 text-[12px] font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
         >
-          Reintentar
+          {t('common.retry')}
         </button>
       </div>
     {:else if isAllEmpty}
       <div class="flex flex-col items-center justify-center rounded-[4px] border border-dashed border-[var(--outline-variant)] bg-[var(--surface-low)] px-6 py-16 text-center">
         <Icon name="disc" size={28} class="text-[var(--outline)]" />
-        <p class="mt-3 text-[13.5px] font-medium text-[var(--on-surface)]">No hay elementos disponibles</p>
+        <p class="mt-3 text-[13.5px] font-medium text-[var(--on-surface)]">{t('view.libraryEmptyTitle')}</p>
         <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">
-          Si estás en modo Solo Offline, desactívalo en el panel lateral para navegar tu biblioteca de Plex o Jellyfin, o descarga álbumes para escucharlos localmente.
+          {t('view.emptyHint')}
         </p>
       </div>
     {:else}
@@ -167,14 +173,14 @@
                 id="overview-albums-heading"
                 class="font-[var(--font-display)] text-[15px] font-semibold text-[var(--on-surface)]"
               >
-                Álbumes
+                {t('nav.albums')}
               </h2>
               <button
                 type="button"
                 onclick={openAllAlbums}
                 class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--on-surface-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--on-surface)] limusc-mono-nums"
               >
-                Ver todos ({libraryStore.albums.length})
+                {t('view.viewAllCount', { count: libraryStore.albums.length })}
               </button>
             </div>
 
@@ -189,7 +195,7 @@
                   onclick={() => void libraryStore.loadAlbums()}
                   class="shrink-0 rounded-[4px] border border-[var(--error)] px-2.5 py-1 font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
                 >
-                  Reintentar
+                  {t('common.retry')}
                 </button>
               </div>
             {:else}
@@ -204,7 +210,7 @@
                   >
                     <button
                       type="button"
-                      aria-label={`Abrir álbum ${album.title} de ${album.artistName}`}
+                      aria-label={t('view.openAlbum', { title: album.title, artist: album.artistName })}
                       onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'album', album })}
                       onclick={() => {
                         if (dragStore.consumeRecentDrag()) return;
@@ -253,9 +259,9 @@
                             {/if}
                           </span>
                           {#if playingAlbumKey === album.ratingKey}
-                            <span class="font-semibold" style:color="var(--accent)">SONANDO</span>
+                            <span class="font-semibold" style:color="var(--accent)">{t('view.playingBadge')}</span>
                           {:else if album.isDownloaded}
-                            <span class="text-[var(--secondary)]">LOCAL</span>
+                            <span class="text-[var(--secondary)]">{t('view.localBadge')}</span>
                           {:else}
                             <span class="text-[var(--on-surface-muted)]">{formatBitDepthRate(album.codecSummary)}</span>
                           {/if}
@@ -267,8 +273,8 @@
                       type="button"
                       data-no-drag
                       onclick={(e) => handleDownloadToggle(e, album)}
-                      aria-label={album.isDownloaded ? `Eliminar descarga de ${album.title}` : `Descargar ${album.title}`}
-                      title={album.isDownloaded ? 'Descargado localmente (clic para eliminar)' : 'Descargar álbum (d)'}
+                      aria-label={album.isDownloaded ? t('view.removeDownload', { title: album.title }) : t('view.downloadTitle', { title: album.title })}
+                      title={album.isDownloaded ? t('view.downloadedTooltip') : t('view.downloadAlbumTooltip')}
                       class="absolute top-4 right-4 z-10 flex min-h-6 min-w-6 items-center justify-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[10.5px] font-medium limusc-mono-nums transition-opacity {album.isDownloaded || album.downloadedCount > 0
                         ? 'border-[var(--tertiary)] bg-[var(--tertiary)] text-[var(--tertiary-on)] opacity-100'
                         : 'border-[var(--outline-variant)] bg-[var(--surface-dim)]/95 text-[var(--on-surface)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'}"
@@ -292,10 +298,10 @@
                   id="overview-local-heading"
                   class="font-[var(--font-display)] text-[15px] font-semibold text-[var(--on-surface)]"
                 >
-                  Descargados localmente
+                  {t('view.downloadedLocally')}
                 </h2>
                 <span class="text-[11.5px] text-[var(--secondary)] limusc-mono-nums">
-                  {downloadsStore.diskUsage.trackCount} pistas · {formatBytes(downloadsStore.diskUsage.audioBytes)}
+                  {t('common.tracks', { count: downloadsStore.diskUsage.trackCount })} · {formatBytes(downloadsStore.diskUsage.audioBytes)}
                 </span>
               </div>
               <button
@@ -303,7 +309,7 @@
                 onclick={() => uiStore.navigate('downloads')}
                 class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--on-surface-muted)] transition-colors hover:border-[var(--secondary)] hover:text-[var(--on-surface)]"
               >
-                Ver descargas
+                {t('view.viewDownloads')}
               </button>
             </div>
 
@@ -311,7 +317,7 @@
               {#each localAlbums as album (album.ratingKey)}
                 <button
                   type="button"
-                  aria-label={`Abrir álbum local ${album.title} de ${album.artistName}`}
+                  aria-label={t('view.openLocalAlbum', { title: album.title, artist: album.artistName })}
                   onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'album', album })}
                   onclick={() => {
                     if (dragStore.consumeRecentDrag()) return;
@@ -349,7 +355,7 @@
                       {album.artistName}
                     </div>
                     <div class="mt-0.5 text-[10px] text-[var(--secondary)] limusc-mono-nums">
-                      LOCAL · {album.downloadedCount} pistas
+                      {t('view.localAlbumTracks', { tracks: t('common.tracks', { count: album.downloadedCount }) })}
                     </div>
                   </div>
                 </button>
@@ -366,14 +372,14 @@
                 id="overview-artists-heading"
                 class="font-[var(--font-display)] text-[15px] font-semibold text-[var(--on-surface)]"
               >
-                Artistas
+                {t('nav.artists')}
               </h2>
               <button
                 type="button"
                 onclick={() => uiStore.navigate('artists')}
                 class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--on-surface-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--on-surface)] limusc-mono-nums"
               >
-                Ver todos ({libraryStore.artists.length})
+                {t('view.viewAllCount', { count: libraryStore.artists.length })}
               </button>
             </div>
 
@@ -388,12 +394,12 @@
                   onclick={() => void libraryStore.loadArtists()}
                   class="shrink-0 rounded-[4px] border border-[var(--error)] px-2.5 py-1 font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
                 >
-                  Reintentar
+                  {t('common.retry')}
                 </button>
               </div>
             {:else if featuredArtists.length === 0}
               <p class="rounded-[4px] border border-dashed border-[var(--outline-variant)] bg-[var(--surface-low)] px-4 py-6 text-center text-[12.5px] text-[var(--on-surface-muted)]">
-                No hay artistas disponibles en el estado actual.
+                {t('artists.empty')}
               </p>
             {:else}
               <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -429,14 +435,14 @@
                 id="overview-playlists-heading"
                 class="font-[var(--font-display)] text-[15px] font-semibold text-[var(--on-surface)]"
               >
-                Playlists
+                {t('nav.playlists')}
               </h2>
               <button
                 type="button"
                 onclick={() => uiStore.navigate('playlists')}
                 class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--on-surface-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--on-surface)] limusc-mono-nums"
               >
-                Ver todas ({libraryStore.playlists.length})
+                {t('view.viewAllCountFem', { count: libraryStore.playlists.length })}
               </button>
             </div>
 
@@ -451,12 +457,12 @@
                   onclick={() => void libraryStore.loadPlaylists()}
                   class="shrink-0 rounded-[4px] border border-[var(--error)] px-2.5 py-1 font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
                 >
-                  Reintentar
+                  {t('common.retry')}
                 </button>
               </div>
             {:else if featuredPlaylists.length === 0}
               <p class="rounded-[4px] border border-dashed border-[var(--outline-variant)] bg-[var(--surface-low)] px-4 py-6 text-center text-[12.5px] text-[var(--on-surface-muted)]">
-                No hay playlists disponibles en el estado actual.
+                {t('playlists.empty')}
               </p>
             {:else}
               <div class="flex flex-col gap-1.5">
@@ -484,7 +490,7 @@
                           {pl.provider === 'jellyfin' ? 'JF' : 'PX'}
                         </span>
                       {/if}
-                      {pl.leafCount} pistas · {formatTimeMs(pl.durationMs)}
+                      {t('common.tracks', { count: pl.leafCount })} · {formatTimeMs(pl.durationMs)}
                     </span>
                   </button>
                 {/each}

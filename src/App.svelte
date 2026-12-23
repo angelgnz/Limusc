@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { t } from './lib/i18n/index.svelte';
   import { subscribeLimuscEvents } from './lib/api/events';
   import ActionMenu from './lib/components/ActionMenu.svelte';
   import AlbumDetail from './lib/components/AlbumDetail.svelte';
@@ -177,10 +178,10 @@
           e.preventDefault();
           if (album.isDownloaded) {
             void downloadsStore.removeAlbum(album.ratingKey).then(() => libraryStore.loadAlbums());
-            uiStore.showToast(`Eliminado: ${album.title}`);
+            uiStore.showToast(t('toast.removed', { title: album.title }));
           } else {
             void downloadsStore.downloadAlbum(album);
-            uiStore.showToast(`Descarga encolada: ${album.title}`);
+            uiStore.showToast(t('toast.downloadQueued', { title: album.title }));
           }
         }
       } else if (uiStore.view === 'album-detail') {
@@ -189,10 +190,10 @@
           e.preventDefault();
           if (track.isLocal || downloadsStore.isLocalTrack(track.ratingKey)) {
             void downloadsStore.removeTrack(track.ratingKey);
-            uiStore.showToast(`Copia local eliminada: ${track.title}`);
+            uiStore.showToast(t('toast.localCopyRemoved', { title: track.title }));
           } else {
             void downloadsStore.downloadTrack(track, libraryStore.selectedAlbum ?? undefined);
-            uiStore.showToast(`Descargando: ${track.title}`);
+            uiStore.showToast(t('toast.downloading', { title: track.title }));
           }
         }
       }
@@ -271,12 +272,15 @@
         {#if uiStore.view === 'library'}
           <LibraryOverview onRetry={() => void refreshInitialData()} />
         {:else if uiStore.view === 'albums'}
-          <LibraryGrid albums={libraryStore.albums} heading="Álbumes" retry={() => void refreshInitialData()} />
+          <LibraryGrid albums={libraryStore.albums} heading={t('nav.albums')} retry={() => void refreshInitialData()} />
         {:else if uiStore.view === 'downloads'}
           <LibraryGrid
             albums={downloadsStore.albums}
-            heading="Descargas locales"
-            subtitle={`${downloadsStore.diskUsage.trackCount} pistas · ${formatBytes(downloadsStore.diskUsage.audioBytes)} en disco`}
+            heading={t('view.downloadsHeading')}
+            subtitle={t('view.downloadsSubtitle', {
+              tracks: t('common.tracks', { count: downloadsStore.diskUsage.trackCount }),
+              size: formatBytes(downloadsStore.diskUsage.audioBytes),
+            })}
           />
         {:else if uiStore.view === 'album-detail' && libraryStore.selectedAlbum}
           <AlbumDetail album={libraryStore.selectedAlbum} tracks={libraryStore.selectedAlbumTracks} />
@@ -284,12 +288,12 @@
           <section class="flex h-full flex-col overflow-hidden">
             <div class="border-b border-[var(--outline-variant)] px-5 py-3.5">
               <h1 class="font-[var(--font-display)] text-[22px] font-bold text-[var(--on-surface)]">
-                Artistas
+                {t('nav.artists')}
               </h1>
             </div>
             <div class="flex-1 overflow-y-auto p-5">
               {#if libraryStore.artistsLoading && libraryStore.artists.length === 0}
-                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Cargando artistas">
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label={t('artists.loading')}>
                   {#each Array(9) as _, i (i)}
                     <div class="h-10 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)]"></div>
                   {/each}
@@ -297,19 +301,19 @@
               {:else if libraryStore.artistsError && libraryStore.artists.length === 0}
                 <div role="alert" class="flex flex-col items-center justify-center rounded-[4px] border border-[var(--error)] bg-[var(--error-container)]/40 px-6 py-14 text-center">
                   <Icon name="alert-triangle" size={26} class="text-[var(--error)]" />
-                  <p class="mt-2.5 text-[13.5px] font-medium text-[var(--on-surface)]">No se pudieron cargar los artistas</p>
+                  <p class="mt-2.5 text-[13.5px] font-medium text-[var(--on-surface)]">{t('artists.loadError')}</p>
                   <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">{libraryStore.artistsError}</p>
                   <button
                     type="button"
                     onclick={() => void libraryStore.loadArtists()}
                     class="mt-3.5 rounded-[4px] border border-[var(--error)] px-3 py-1.5 text-[12px] font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
                   >
-                    Reintentar
+                    {t('common.retry')}
                   </button>
                 </div>
               {:else if libraryStore.artists.length === 0}
                 <p class="text-[13px] text-[var(--on-surface-muted)]">
-                  No hay artistas disponibles en el estado actual.
+                  {t('artists.empty')}
                 </p>
               {:else}
                 <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -347,12 +351,12 @@
           <section class="flex h-full flex-col overflow-hidden">
             <div class="border-b border-[var(--outline-variant)] px-5 py-3.5">
               <h1 class="font-[var(--font-display)] text-[22px] font-bold text-[var(--on-surface)]">
-                Playlists
+                {t('nav.playlists')}
               </h1>
             </div>
             <div class="flex-1 overflow-y-auto p-5">
               {#if libraryStore.playlistsLoading && libraryStore.playlists.length === 0}
-                <div class="flex flex-col gap-1.5" aria-busy="true" aria-label="Cargando playlists">
+                <div class="flex flex-col gap-1.5" aria-busy="true" aria-label={t('playlists.loading')}>
                   {#each Array(6) as _, i (i)}
                     <div class="h-11 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)]"></div>
                   {/each}
@@ -360,19 +364,19 @@
               {:else if libraryStore.playlistsError && libraryStore.playlists.length === 0}
                 <div role="alert" class="flex flex-col items-center justify-center rounded-[4px] border border-[var(--error)] bg-[var(--error-container)]/40 px-6 py-14 text-center">
                   <Icon name="alert-triangle" size={26} class="text-[var(--error)]" />
-                  <p class="mt-2.5 text-[13.5px] font-medium text-[var(--on-surface)]">No se pudieron cargar las playlists</p>
+                  <p class="mt-2.5 text-[13.5px] font-medium text-[var(--on-surface)]">{t('playlists.loadError')}</p>
                   <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">{libraryStore.playlistsError}</p>
                   <button
                     type="button"
                     onclick={() => void libraryStore.loadPlaylists()}
                     class="mt-3.5 rounded-[4px] border border-[var(--error)] px-3 py-1.5 text-[12px] font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
                   >
-                    Reintentar
+                    {t('common.retry')}
                   </button>
                 </div>
               {:else if libraryStore.playlists.length === 0}
                 <p class="text-[13px] text-[var(--on-surface-muted)]">
-                  No hay playlists disponibles en el estado actual.
+                  {t('playlists.empty')}
                 </p>
               {:else}
                 <div class="flex flex-col gap-1.5">
@@ -403,7 +407,7 @@
                             {pl.provider === 'jellyfin' ? 'JF' : 'PX'}
                           </span>
                         {/if}
-                        {pl.leafCount} pistas · {formatTimeMs(pl.durationMs)}
+                        {t('common.tracks', { count: pl.leafCount })} · {formatTimeMs(pl.durationMs)}
                       </span>
                     </button>
                   {/each}
@@ -417,8 +421,8 @@
               <div class="flex items-center gap-3">
                 <button
                   type="button"
-                  aria-label="Volver a Playlists"
-                  title="Volver a Playlists"
+                  aria-label={t('nav.backToPlaylists')}
+                  title={t('nav.backToPlaylists')}
                   onclick={() => uiStore.navigate('playlists')}
                   class="flex h-7 w-7 items-center justify-center rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] text-[var(--on-surface-muted)] hover:border-[var(--outline)] hover:text-[var(--on-surface)]"
                 >
@@ -438,12 +442,12 @@
                 style:background-color="var(--accent)"
                 style:color="var(--accent-on)"
               >
-                <Icon name="play" size={12} /> Reproducir
+                <Icon name="play" size={12} /> {t('common.play')}
               </button>
             </div>
             <div class="flex-1 overflow-y-auto p-4">
               {#if libraryStore.playlistTracksLoading && libraryStore.selectedPlaylistTracks.length === 0}
-                <div class="flex flex-col gap-1.5" aria-busy="true" aria-label="Cargando pistas de la playlist">
+                <div class="flex flex-col gap-1.5" aria-busy="true" aria-label={t('playlists.tracksLoading')}>
                   {#each Array(6) as _, i (i)}
                     <div class="h-11 rounded-[3px] border border-[var(--outline-variant)]/50 bg-[var(--surface-low)]"></div>
                   {/each}
@@ -451,19 +455,19 @@
               {:else if libraryStore.playlistTracksError && libraryStore.selectedPlaylistTracks.length === 0}
                 <div role="alert" class="flex flex-col items-center justify-center rounded-[4px] border border-[var(--error)] bg-[var(--error-container)]/40 px-6 py-12 text-center">
                   <Icon name="alert-triangle" size={24} class="text-[var(--error)]" />
-                  <p class="mt-2.5 text-[13px] font-medium text-[var(--on-surface)]">No se pudieron cargar las pistas</p>
+                  <p class="mt-2.5 text-[13px] font-medium text-[var(--on-surface)]">{t('playlists.tracksLoadError')}</p>
                   <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">{libraryStore.playlistTracksError}</p>
                   <button
                     type="button"
                     onclick={() => libraryStore.selectedPlaylist && void libraryStore.openPlaylist(libraryStore.selectedPlaylist)}
                     class="mt-3 rounded-[4px] border border-[var(--error)] px-3 py-1.5 text-[12px] font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
                   >
-                    Reintentar
+                    {t('common.retry')}
                   </button>
                 </div>
               {:else if libraryStore.selectedPlaylistTracks.length === 0}
                 <p class="px-2 py-8 text-center text-[13px] text-[var(--on-surface-muted)]">
-                  Esta playlist no tiene pistas disponibles.
+                  {t('playlists.emptyPlaylist')}
                 </p>
               {:else}
                 {#each libraryStore.selectedPlaylistTracks as track, idx (track.ratingKey + '-' + idx)}
@@ -528,12 +532,12 @@
                 {currentTrack.artistName} · {currentTrack.albumTitle}
               </div>
               <div class="mt-3 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1 text-[11.5px] limusc-mono-nums" style:color="var(--accent)">
-                {formatSpecsDetail(currentTrack.specs)} · {playbackStore.snapshot.currentSource === 'local' ? 'Archivo Local' : 'Direct Play'} · Gapless
+                {formatSpecsDetail(currentTrack.specs)} · {playbackStore.snapshot.currentSource === 'local' ? t('common.localFile') : t('common.directPlay')} · Gapless
               </div>
             {:else}
               <Icon name="disc" size={44} class="text-[var(--outline)]" />
               <p class="mt-3 text-[14px] text-[var(--on-surface-muted)]">
-                Selecciona un álbum o usa <span class="limusc-kbd">Ctrl+K</span> para reproducir.
+                {@html t('nowPlaying.empty', { shortcut: '<span class="limusc-kbd">Ctrl+K</span>' })}
               </p>
             {/if}
           </section>

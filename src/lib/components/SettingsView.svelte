@@ -9,19 +9,20 @@
   import type { ColorScheme, CustomThemeColors, ThemeMode } from '../types';
   import { formatBytes } from '../utils/format';
   import Icon from './Icon.svelte';
+  import { i18n, t, LOCALES, type MessageKey } from '../i18n/index.svelte';
 
-  let customPresets: { name: string; colors: CustomThemeColors }[] = [
-    { name: 'Ámbar', colors: { accent: '#E5A855', secondary: '#5DA886', tertiary: '#D98245' } },
-    { name: 'Nord Cian', colors: { accent: '#5FC4E8', secondary: '#7DB889', tertiary: '#E0B56C' } },
-    { name: 'Esmeralda', colors: { accent: '#3EC48E', secondary: '#64A8D1', tertiary: '#E0A458' } },
-    { name: 'Carmesí', colors: { accent: '#E85A6B', secondary: '#6DB39A', tertiary: '#E8A85A' } },
-    { name: 'Violeta', colors: { accent: '#A875F5', secondary: '#5ABFA3', tertiary: '#E89B6C' } },
+  const customPresets: { name: MessageKey; colors: CustomThemeColors }[] = [
+    { name: 'settings.presetAmber', colors: { accent: '#E5A855', secondary: '#5DA886', tertiary: '#D98245' } },
+    { name: 'settings.presetNord', colors: { accent: '#5FC4E8', secondary: '#7DB889', tertiary: '#E0B56C' } },
+    { name: 'settings.presetEmerald', colors: { accent: '#3EC48E', secondary: '#64A8D1', tertiary: '#E0A458' } },
+    { name: 'settings.presetCrimson', colors: { accent: '#E85A6B', secondary: '#6DB39A', tertiary: '#E8A85A' } },
+    { name: 'settings.presetViolet', colors: { accent: '#A875F5', secondary: '#5ABFA3', tertiary: '#E89B6C' } },
   ];
 
-  const customColorFields: { key: keyof CustomThemeColors; label: string }[] = [
-    { key: 'accent', label: 'Acento principal' },
-    { key: 'secondary', label: 'Secundario (Local)' },
-    { key: 'tertiary', label: 'Terciario (Descarga)' },
+  const customColorFields: { key: keyof CustomThemeColors; label: MessageKey }[] = [
+    { key: 'accent', label: 'settings.colorAccent' },
+    { key: 'secondary', label: 'settings.colorSecondary' },
+    { key: 'tertiary', label: 'settings.colorTertiary' },
   ];
 
   // Inline Jellyfin connect state
@@ -48,7 +49,7 @@
     }
     authStore.startPollingPin(async () => {
       await refreshAllLibraries();
-      uiStore.showToast('Plex conectado');
+      uiStore.showToast(t('toast.plexConnected'));
     });
   }
 
@@ -58,7 +59,7 @@
     if (ok) {
       jfPass = '';
       await refreshAllLibraries();
-      uiStore.showToast('Jellyfin conectado');
+      uiStore.showToast(t('toast.jellyfinConnected'));
     }
   }
 
@@ -67,32 +68,55 @@
     if (!init) return;
     authStore.startPollingJellyfinQuickConnect(jfUrl, async () => {
       await refreshAllLibraries();
-      uiStore.showToast('Jellyfin conectado vía Quick Connect');
+      uiStore.showToast(t('toast.jellyfinQuickConnected'));
     });
   }
 </script>
 
 <section class="flex h-full flex-col overflow-y-auto p-5">
   <h1 class="font-[var(--font-display)] text-[22px] font-bold tracking-[-0.02em] text-[var(--on-surface)]">
-    Ajustes
+    {t('settings.title')}
   </h1>
 
   <div class="mt-5 grid max-w-[780px] gap-4">
+    <!-- Language -->
+    <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
+      <h2 class="font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">
+        {t('settings.language')}
+      </h2>
+      <p class="mt-1 text-[12px] text-[var(--on-surface-muted)]">{t('settings.languageHint')}</p>
+      <div class="mt-2.5 inline-flex rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5" role="group" aria-label={t('settings.languageSelector')}>
+        {#each LOCALES as loc (loc.id)}
+          <button
+            type="button"
+            lang={loc.id}
+            aria-pressed={i18n.locale === loc.id}
+            onclick={() => i18n.setLocale(loc.id)}
+            class="rounded-[3px] px-3.5 py-1 text-[12px] font-medium transition-colors {i18n.locale === loc.id
+              ? 'bg-[var(--accent)] text-[var(--accent-on)]'
+              : 'text-[var(--on-surface-muted)] hover:text-[var(--on-surface)]'}"
+          >
+            {loc.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+
     <!-- Themes & Appearance -->
     <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
       <h2 class="font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">
-        Temas y apariencia
+        {t('settings.appearanceSection')}
       </h2>
 
       <!-- General Dark / Light option -->
       <div class="mt-3.5 border-b border-[var(--outline-variant)]/60 pb-3.5">
         <div class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
-          Apariencia general
+          {t('settings.appearance')}
         </div>
-        <div class="mt-2 inline-flex rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5" role="group" aria-label="Apariencia general">
+        <div class="mt-2 inline-flex rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5" role="group" aria-label={t('settings.appearance')}>
           {#each [
-            { id: 'dark', label: 'Dark' },
-            { id: 'light', label: 'Light' },
+            { id: 'dark', label: t('settings.dark') },
+            { id: 'light', label: t('settings.light') },
           ] as opt (opt.id)}
             <button
               type="button"
@@ -111,12 +135,12 @@
       <!-- Theme selector: Camaleón / Custom -->
       <div class="mt-3.5">
         <div class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
-          Tema
+          {t('settings.theme')}
         </div>
-        <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Selector de tema">
+        <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label={t('settings.themeSelector')}>
           {#each [
-            { id: 'chameleon', label: 'Camaleón' },
-            { id: 'custom', label: 'Custom' },
+            { id: 'chameleon', label: t('settings.chameleon') },
+            { id: 'custom', label: t('settings.custom') },
           ] as item (item.id)}
             <button
               type="button"
@@ -134,7 +158,7 @@
         {#if themeStore.mode === 'chameleon'}
           <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-3 py-2.5">
             <span class="text-[12px] text-[var(--on-surface-muted)]">
-              Extrae colores saturados en tiempo real de la carátula en reproducción.
+              {t('settings.chameleonHint')}
             </span>
             <div class="flex items-center gap-1.5 limusc-mono-nums text-[11px] text-[var(--on-surface-muted)]">
               <span class="h-3.5 w-3.5 rounded-[2px] border border-[var(--outline-variant)]" style:background-color="var(--tone-1)" title={themeStore.tone1}></span>
@@ -148,7 +172,7 @@
               {#each customColorFields as field (field.key)}
                 <label class="flex items-center justify-between gap-2 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-2 text-[12px]">
                   <span class="min-w-0 truncate">
-                    <span class="block text-[11px] text-[var(--on-surface-muted)]">{field.label}</span>
+                    <span class="block text-[11px] text-[var(--on-surface-muted)]">{t(field.label)}</span>
                     <span class="block text-[11.5px] text-[var(--on-surface)] limusc-mono-nums uppercase">
                       {themeStore.customColors[field.key]}
                     </span>
@@ -164,7 +188,7 @@
             </div>
 
             <div class="mt-3 flex flex-wrap items-center gap-1.5">
-              <span class="mr-1 text-[11px] text-[var(--on-surface-muted)]">Presets:</span>
+              <span class="mr-1 text-[11px] text-[var(--on-surface-muted)]">{t('settings.presets')}</span>
               {#each customPresets as preset (preset.name)}
                 <button
                   type="button"
@@ -172,7 +196,7 @@
                   class="flex items-center gap-1.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)] hover:border-[var(--outline)]"
                 >
                   <span class="h-2.5 w-2.5 rounded-[1px]" style:background-color={preset.colors.accent}></span>
-                  {preset.name}
+                  {t(preset.name)}
                 </button>
               {/each}
             </div>
@@ -184,10 +208,10 @@
     <!-- Servers & Providers (Plex + Jellyfin simultaneously) -->
     <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
       <h2 class="font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">
-        Servidores y fuentes (Plex + Jellyfin)
+        {t('settings.serversSection')}
       </h2>
       <p class="mt-1 text-[12px] text-[var(--on-surface-muted)]">
-        Ambos servicios pueden permanecer conectados al mismo tiempo y mezclarse en la misma cola gapless.
+        {t('settings.serversHint')}
       </p>
 
       {#if authStore.error}
@@ -202,13 +226,13 @@
           <div class="flex items-center justify-between">
             <span class="font-[var(--font-display)] text-[13px] font-semibold text-[var(--on-surface)]">Plex</span>
             <span class="rounded-[3px] px-1.5 py-0.5 text-[10.5px] limusc-mono-nums {authStore.hasPlex ? 'bg-[var(--secondary-container)] text-[var(--on-secondary-container)]' : 'bg-[var(--surface-high)] text-[var(--on-surface-muted)]'}">
-              {authStore.hasPlex ? 'Conectado' : 'Desconectado'}
+              {authStore.hasPlex ? t('common.connected') : t('common.disconnected')}
             </span>
           </div>
 
           {#if authStore.hasPlex}
             <div class="mt-2 text-[12px] text-[var(--on-surface-muted)]">
-              Servidor: <span class="text-[var(--on-surface)]">{authStore.session?.activeServer?.name}</span>
+              {t('settings.server')} <span class="text-[var(--on-surface)]">{authStore.session?.activeServer?.name}</span>
             </div>
             <div class="mt-3 flex flex-wrap gap-2">
               <button
@@ -220,7 +244,7 @@
                 class="flex items-center gap-1.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface)]"
               >
                 <Icon name="refresh" size={12} />
-                Redescubrir
+                {t('settings.rediscover')}
               </button>
               <button
                 type="button"
@@ -231,12 +255,12 @@
                 class="flex items-center gap-1.5 rounded-[4px] border border-[var(--error-container)] bg-[var(--error-container)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface)]"
               >
                 <Icon name="log-out" size={12} />
-                Desconectar
+                {t('settings.disconnect')}
               </button>
             </div>
           {:else if authStore.pinAuth}
             <div class="mt-2.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] p-2.5 text-center">
-              <div class="text-[10.5px] text-[var(--on-surface-muted)]">Código PIN plex.tv</div>
+              <div class="text-[10.5px] text-[var(--on-surface-muted)]">{t('settings.plexPin')}</div>
               <div class="mt-0.5 font-[var(--font-mono)] text-[20px] font-medium tracking-[0.14em] text-[var(--on-surface)]">
                 {authStore.pinAuth.code}
               </div>
@@ -248,7 +272,7 @@
                 }}
                 class="mt-2 text-[11px] text-[var(--on-surface-muted)] hover:underline"
               >
-                Cancelar
+                {t('common.cancel')}
               </button>
             </div>
           {:else}
@@ -260,7 +284,7 @@
               style:color="var(--accent-on)"
             >
               <Icon name="server" size={13} />
-              Conectar Plex (PIN/OAuth)
+              {t('settings.connectPlex')}
             </button>
           {/if}
         </div>
@@ -270,13 +294,13 @@
           <div class="flex items-center justify-between">
             <span class="font-[var(--font-display)] text-[13px] font-semibold text-[var(--on-surface)]">Jellyfin</span>
             <span class="rounded-[3px] px-1.5 py-0.5 text-[10.5px] limusc-mono-nums {authStore.hasJellyfin ? 'bg-[var(--secondary-container)] text-[var(--on-secondary-container)]' : 'bg-[var(--surface-high)] text-[var(--on-surface-muted)]'}">
-              {authStore.hasJellyfin ? 'Conectado' : 'Desconectado'}
+              {authStore.hasJellyfin ? t('common.connected') : t('common.disconnected')}
             </span>
           </div>
 
           {#if authStore.hasJellyfin}
             <div class="mt-2 text-[12px] text-[var(--on-surface-muted)]">
-              Servidor: <span class="text-[var(--on-surface)]">{authStore.jellyfinSession?.serverName}</span>
+              {t('settings.server')} <span class="text-[var(--on-surface)]">{authStore.jellyfinSession?.serverName}</span>
             </div>
             <div class="mt-0.5 text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
               {authStore.jellyfinSession?.username} · {authStore.jellyfinSession?.serverUrl}
@@ -288,7 +312,7 @@
                 class="flex items-center gap-1.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface)]"
               >
                 <Icon name="refresh" size={12} />
-                Sincronizar
+                {t('settings.sync')}
               </button>
               <button
                 type="button"
@@ -299,31 +323,31 @@
                 class="flex items-center gap-1.5 rounded-[4px] border border-[var(--error-container)] bg-[var(--error-container)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface)]"
               >
                 <Icon name="log-out" size={12} />
-                Desconectar
+                {t('settings.disconnect')}
               </button>
             </div>
           {:else}
             <div class="mt-2.5 flex flex-col gap-2">
               <div class="flex flex-col gap-1">
                 <label for="jf-settings-url" class="text-[11px] font-medium text-[var(--on-surface-muted)]">
-                  URL del servidor
+                  {t('common.serverUrl')}
                 </label>
                 <input
                   id="jf-settings-url"
                   type="url"
                   bind:value={jfUrl}
-                  placeholder="http://servidor:8096"
+                  placeholder={t('common.serverUrlPlaceholder')}
                   class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)] limusc-mono-nums"
                 />
               </div>
-              <div class="flex gap-1 text-[11px]" role="group" aria-label="Método de inicio de sesión Jellyfin">
+              <div class="flex gap-1 text-[11px]" role="group" aria-label={t('settings.jellyfinLoginMethod')}>
                 <button
                   type="button"
                   aria-pressed={jfMethod === 'password'}
                   onclick={() => (jfMethod = 'password')}
                   class="flex-1 rounded-[3px] border px-2 py-0.5 {jfMethod === 'password' ? 'border-[var(--accent)] text-[var(--on-surface)]' : 'border-[var(--outline-variant)] text-[var(--on-surface-muted)]'}"
                 >
-                  Contraseña
+                  {t('common.password')}
                 </button>
                 <button
                   type="button"
@@ -338,26 +362,26 @@
                 <form onsubmit={handleJfPassword} class="flex flex-col gap-1.5">
                   <div class="flex flex-col gap-1">
                     <label for="jf-settings-user" class="text-[11px] font-medium text-[var(--on-surface-muted)]">
-                      Usuario
+                      {t('common.username')}
                     </label>
                     <input
                       id="jf-settings-user"
                       type="text"
                       bind:value={jfUser}
                       required
-                      placeholder="Usuario"
+                      placeholder={t('common.username')}
                       class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)]"
                     />
                   </div>
                   <div class="flex flex-col gap-1">
                     <label for="jf-settings-pass" class="text-[11px] font-medium text-[var(--on-surface-muted)]">
-                      Contraseña
+                      {t('common.password')}
                     </label>
                     <input
                       id="jf-settings-pass"
                       type="password"
                       bind:value={jfPass}
-                      placeholder="Contraseña"
+                      placeholder={t('common.password')}
                       class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2 py-1 text-[11.5px] text-[var(--on-surface)]"
                     />
                   </div>
@@ -368,12 +392,12 @@
                     style:background-color="var(--accent)"
                     style:color="var(--accent-on)"
                   >
-                    Conectar Jellyfin
+                    {t('settings.connectJellyfin')}
                   </button>
                 </form>
               {:else if authStore.jellyfinQuickConnect}
                 <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] p-2 text-center">
-                  <div class="text-[10px] text-[var(--on-surface-muted)]">Código Quick Connect</div>
+                  <div class="text-[10px] text-[var(--on-surface-muted)]">{t('settings.qcCode')}</div>
                   <div class="font-[var(--font-mono)] text-[18px] tracking-[0.14em] text-[var(--on-surface)]">
                     {authStore.jellyfinQuickConnect.code}
                   </div>
@@ -385,7 +409,7 @@
                     }}
                     class="mt-1 text-[10.5px] text-[var(--on-surface-muted)] hover:underline"
                   >
-                    Cancelar
+                    {t('common.cancel')}
                   </button>
                 </div>
               {:else}
@@ -397,7 +421,7 @@
                   style:background-color="var(--accent)"
                   style:color="var(--accent-on)"
                 >
-                  Generar código QC
+                  {t('auth.qcGenerate')}
                 </button>
               {/if}
             </div>
@@ -409,29 +433,29 @@
     <!-- Audio & Downloads -->
     <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-4">
       <h2 class="font-[var(--font-display)] text-[14px] font-semibold text-[var(--on-surface)]">
-        Motor de audio y almacenamiento local
+        {t('settings.audioSection')}
       </h2>
       <div class="mt-3 grid gap-2 text-[12px] limusc-mono-nums">
         <div class="flex justify-between border-b border-[var(--outline-variant)]/50 pb-1.5">
-          <span class="text-[var(--on-surface-muted)]">Backend audio</span>
+          <span class="text-[var(--on-surface-muted)]">{t('settings.audioBackend')}</span>
           <span class="text-[var(--on-surface)]">{playbackStore.snapshot.audioBackend}</span>
         </div>
         <div class="flex justify-between border-b border-[var(--outline-variant)]/50 pb-1.5">
-          <span class="text-[var(--on-surface-muted)]">Salida nativa</span>
-          <span class="text-[var(--secondary)]">{playbackStore.snapshot.outputDriver} · Gapless RAM</span>
+          <span class="text-[var(--on-surface-muted)]">{t('settings.nativeOutput')}</span>
+          <span class="text-[var(--secondary)]">{playbackStore.snapshot.outputDriver} · {t('settings.gaplessRam')}</span>
         </div>
         <div class="flex justify-between border-b border-[var(--outline-variant)]/50 pb-1.5">
-          <span class="text-[var(--on-surface-muted)]">Caché predictiva en disco</span>
-          <span class="text-[var(--secondary)]">Desactivada (estricto)</span>
+          <span class="text-[var(--on-surface-muted)]">{t('settings.diskCache')}</span>
+          <span class="text-[var(--secondary)]">{t('settings.diskCacheOff')}</span>
         </div>
         <div class="flex justify-between border-b border-[var(--outline-variant)]/50 pb-1.5">
-          <span class="text-[var(--on-surface-muted)]">Directorio de descargas</span>
+          <span class="text-[var(--on-surface-muted)]">{t('settings.downloadsDir')}</span>
           <span class="truncate pl-4 text-[var(--on-surface)]">{downloadsStore.diskUsage.downloadsDir || '~/.local/share/limusc/downloads'}</span>
         </div>
         <div class="flex justify-between">
-          <span class="text-[var(--on-surface-muted)]">Uso total</span>
+          <span class="text-[var(--on-surface-muted)]">{t('settings.totalUsage')}</span>
           <span class="text-[var(--on-surface)]">
-            {downloadsStore.diskUsage.trackCount} pistas · {formatBytes(downloadsStore.diskUsage.totalBytes)}
+            {t('common.tracks', { count: downloadsStore.diskUsage.trackCount })} · {formatBytes(downloadsStore.diskUsage.totalBytes)}
           </span>
         </div>
       </div>

@@ -1,6 +1,7 @@
 import type { Album, Playlist, Track } from '../types';
 import { playbackStore } from './playback.svelte';
 import { uiStore } from './ui.svelte';
+import { t } from '../i18n/index.svelte';
 
 export type DragPayload =
   | { kind: 'album'; album: Album }
@@ -39,10 +40,10 @@ class DragStore {
   get kindTag(): string {
     const p = this.payload;
     if (!p) return '';
-    if (p.kind === 'album') return 'Álbum';
-    if (p.kind === 'playlist') return 'Playlist';
-    if (p.kind === 'queue-item') return 'Reordenar';
-    return 'Pista';
+    if (p.kind === 'album') return t('drag.album');
+    if (p.kind === 'playlist') return t('drag.playlist');
+    if (p.kind === 'queue-item') return t('drag.reorder');
+    return t('drag.track');
   }
 
   consumeRecentDrag(): boolean {
@@ -182,13 +183,13 @@ class DragStore {
       }
     } else if (payload.kind === 'track') {
       await playbackStore.enqueueTracks([payload.track], false, insertAt);
-      uiStore.showToast(`Agregada a la cola: ${payload.track.title}`);
+      uiStore.showToast(t('drag.trackAdded', { title: payload.track.title }));
     } else if (payload.kind === 'album') {
       await playbackStore.enqueueAlbum(payload.album.ratingKey, false, insertAt);
-      uiStore.showToast(`Álbum agregado a la cola: ${payload.album.title}`);
+      uiStore.showToast(t('drag.albumAdded', { title: payload.album.title }));
     } else if (payload.kind === 'playlist') {
       await playbackStore.enqueuePlaylist(payload.playlist.ratingKey, false, insertAt);
-      uiStore.showToast(`Playlist agregada a la cola: ${payload.playlist.title}`);
+      uiStore.showToast(t('drag.playlistAdded', { title: payload.playlist.title }));
     }
   }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t as tr } from '../i18n/index.svelte';
   import { downloadsStore } from '../stores/downloads.svelte';
   import { libraryStore } from '../stores/library.svelte';
   import { playbackStore } from '../stores/playback.svelte';
@@ -29,9 +30,11 @@
   let subtitle = $derived.by(() => {
     const t = target;
     if (!t) return '';
-    if (t.kind === 'album') return `Álbum · ${t.album.artistName}`;
-    if (t.kind === 'playlist') return `Playlist · ${t.playlist.leafCount} pistas`;
-    return `Pista · ${t.track.artistName}`;
+    if (t.kind === 'album') return tr('menu.subtitleAlbum', { artist: t.album.artistName });
+    if (t.kind === 'playlist') {
+      return tr('menu.subtitlePlaylist', { tracks: tr('common.tracks', { count: t.playlist.leafCount }) });
+    }
+    return tr('menu.subtitleTrack', { artist: t.track.artistName });
   });
 
   let items = $derived.by<MenuItem[]>(() => {
@@ -44,7 +47,7 @@
       const list: MenuItem[] = [
         {
           id: 'open',
-          label: 'Ver pistas',
+          label: tr('menu.viewTracks'),
           icon: 'disc',
           action: () => {
             void libraryStore.openAlbum(album);
@@ -53,7 +56,7 @@
         },
         {
           id: 'play',
-          label: 'Reproducir',
+          label: tr('menu.play'),
           icon: 'play',
           tone: 'accent',
           action: () => {
@@ -62,43 +65,43 @@
         },
         {
           id: 'next',
-          label: 'Reproducir siguiente',
+          label: tr('menu.playNext'),
           icon: 'list-plus',
           action: () => {
             void playbackStore.enqueueAlbum(album.ratingKey, true);
-            uiStore.showToast(`Se reproducirá después: ${album.title}`);
+            uiStore.showToast(tr('toast.willPlayNext', { title: album.title }));
           },
         },
         {
           id: 'append',
-          label: 'Agregar a la cola',
+          label: tr('menu.addToQueue'),
           icon: 'list-end',
           action: () => {
             void playbackStore.enqueueAlbum(album.ratingKey, false);
-            uiStore.showToast(`Agregado a la cola: ${album.title}`);
+            uiStore.showToast(tr('toast.addedToQueue', { title: album.title }));
           },
         },
       ];
       if (!album.isDownloaded) {
         list.push({
           id: 'download',
-          label: 'Descargar offline',
+          label: tr('menu.downloadOffline'),
           icon: 'download',
           action: () => {
             void downloadsStore.downloadAlbum(album);
-            uiStore.showToast(`Descarga encolada: ${album.title}`);
+            uiStore.showToast(tr('toast.downloadQueued', { title: album.title }));
           },
         });
       }
       if (hasLocal) {
         list.push({
           id: 'remove-local',
-          label: 'Quitar copia local',
+          label: tr('menu.removeLocalCopy'),
           icon: 'trash',
           tone: 'danger',
           action: () => {
             void downloadsStore.removeAlbum(album.ratingKey).then(() => libraryStore.loadAlbums());
-            uiStore.showToast(`Copia local eliminada: ${album.title}`);
+            uiStore.showToast(tr('toast.localCopyRemoved', { title: album.title }));
           },
         });
       }
@@ -110,7 +113,7 @@
       return [
         {
           id: 'open',
-          label: 'Ver pistas',
+          label: tr('menu.viewTracks'),
           icon: 'list-music',
           action: () => {
             void libraryStore.openPlaylist(pl);
@@ -119,7 +122,7 @@
         },
         {
           id: 'play',
-          label: 'Reproducir',
+          label: tr('menu.play'),
           icon: 'play',
           tone: 'accent',
           action: () => {
@@ -128,40 +131,42 @@
         },
         {
           id: 'next',
-          label: 'Reproducir siguiente',
+          label: tr('menu.playNext'),
           icon: 'list-plus',
           action: () => {
             void playbackStore.enqueuePlaylist(pl.ratingKey, true);
-            uiStore.showToast(`Se reproducirá después: ${pl.title}`);
+            uiStore.showToast(tr('toast.willPlayNext', { title: pl.title }));
           },
         },
         {
           id: 'append',
-          label: 'Agregar a la cola',
+          label: tr('menu.addToQueue'),
           icon: 'list-end',
           action: () => {
             void playbackStore.enqueuePlaylist(pl.ratingKey, false);
-            uiStore.showToast(`Agregada a la cola: ${pl.title}`);
+            uiStore.showToast(tr('toast.addedToQueue', { title: pl.title }));
           },
         },
         {
           id: 'download',
-          label: 'Descargar offline',
+          label: tr('menu.downloadOffline'),
           icon: 'download',
           action: () => {
             void downloadsStore.downloadPlaylist(pl.ratingKey).then((count) => {
-              uiStore.showToast(`Descargando ${count} pistas de ${pl.title}`);
+              uiStore.showToast(
+                tr('toast.downloadingTracks', { tracks: tr('common.tracks', { count }), title: pl.title }),
+              );
             });
           },
         },
         {
           id: 'remove-local',
-          label: 'Quitar copias locales',
+          label: tr('menu.removeLocalCopies'),
           icon: 'trash',
           tone: 'danger',
           action: () => {
             void downloadsStore.removePlaylistDownloads(pl.ratingKey).then((n) => {
-              uiStore.showToast(`Eliminadas ${n} copias locales de ${pl.title}`);
+              uiStore.showToast(tr('toast.localCopiesRemoved', { count: n, title: pl.title }));
             });
           },
         },
@@ -173,7 +178,7 @@
     const list: MenuItem[] = [
       {
         id: 'play',
-        label: 'Reproducir',
+        label: tr('menu.play'),
         icon: 'play',
         tone: 'accent',
         action: () => {
@@ -182,27 +187,27 @@
       },
       {
         id: 'next',
-        label: 'Reproducir siguiente',
+        label: tr('menu.playNext'),
         icon: 'list-plus',
         action: () => {
           void playbackStore.enqueue(track, true);
-          uiStore.showToast(`Se reproducirá después: ${track.title}`);
+          uiStore.showToast(tr('toast.willPlayNext', { title: track.title }));
         },
       },
       {
         id: 'append',
-        label: 'Agregar a la cola',
+        label: tr('menu.addToQueue'),
         icon: 'list-end',
         action: () => {
           void playbackStore.enqueue(track, false);
-          uiStore.showToast(`Agregada a la cola: ${track.title}`);
+          uiStore.showToast(tr('toast.addedToQueue', { title: track.title }));
         },
       },
     ];
     if (isLocal) {
       list.push({
         id: 'remove-local',
-        label: 'Quitar copia local',
+        label: tr('menu.removeLocalCopy'),
         icon: 'trash',
         tone: 'danger',
         action: () => {
@@ -211,17 +216,17 @@
               void libraryStore.openAlbum(libraryStore.selectedAlbum);
             }
           });
-          uiStore.showToast(`Copia local eliminada: ${track.title}`);
+          uiStore.showToast(tr('toast.localCopyRemoved', { title: track.title }));
         },
       });
     } else {
       list.push({
         id: 'download',
-        label: 'Descargar offline',
+        label: tr('menu.downloadOffline'),
         icon: 'download',
         action: () => {
           void downloadsStore.downloadTrack(track, t.album);
-          uiStore.showToast(`Descarga encolada: ${track.title}`);
+          uiStore.showToast(tr('toast.downloadQueued', { title: track.title }));
         },
       });
     }
@@ -317,7 +322,7 @@
   <div
     bind:this={menuEl}
     role="menu"
-    aria-label={`Acciones para ${title}`}
+    aria-label={tr('menu.actionsFor', { title })}
     style={posStyle}
     class="fixed z-50 overflow-hidden rounded-[6px] border border-[var(--outline-variant)] bg-[var(--surface-low)]"
   >

@@ -50,10 +50,6 @@ class ThemeStore {
     }
   }
 
-  get modeLabel(): string {
-    return this.mode === 'custom' ? 'Custom' : 'Camaleón';
-  }
-
   private persist() {
     try {
       const data: PersistedTheme = {
