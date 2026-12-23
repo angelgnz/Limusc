@@ -8,6 +8,7 @@
   import type { Album, ProviderFilter } from '../types';
   import { formatBitDepthRate } from '../utils/format';
   import Icon from './Icon.svelte';
+  import { t } from '../i18n/index.svelte';
 
   interface Props {
     albums: Album[];
@@ -16,7 +17,7 @@
     retry?: () => void;
   }
 
-  let { albums, heading = 'Biblioteca', subtitle, retry }: Props = $props();
+  let { albums, heading, subtitle, retry }: Props = $props();
 
   let offlineCount = $derived(albums.filter((a) => a.isDownloaded || a.downloadedCount > 0).length);
   let playingAlbumKey = $derived(playbackStore.currentTrack?.albumRatingKey ?? null);
@@ -39,7 +40,7 @@
       void downloadsStore.removeAlbum(album.ratingKey).then(() => libraryStore.loadAlbums());
     } else {
       void downloadsStore.downloadAlbum(album);
-      uiStore.showToast(`Encolado para descarga: ${album.title}`);
+      uiStore.showToast(t('toast.downloadQueued', { title: album.title }));
     }
   }
 </script>
@@ -48,31 +49,31 @@
   <div class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--outline-variant)] px-5 py-3.5">
     <div class="flex items-baseline gap-3">
       <h1 class="font-[var(--font-display)] text-[22px] font-bold tracking-[-0.02em] text-[var(--on-surface)]">
-        {heading}
+        {heading ?? t('nav.library')}
       </h1>
       <span class="text-[12px] text-[var(--on-surface-muted)] limusc-mono-nums">
-        {subtitle ?? `${albums.length} álbumes · ${offlineCount} offline`}
+        {subtitle ?? `${t('common.albums', { count: albums.length })} · ${t('common.offlineCount', { count: offlineCount })}`}
       </span>
     </div>
 
     <div class="flex flex-wrap items-center gap-2.5">
       {#if retry && libraryStore.activeArtistFilter}
         <div class="flex items-center gap-2 rounded-[4px] border border-[var(--accent)] bg-[var(--surface-low)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface)]">
-          <span class="truncate">Artista: <strong>{libraryStore.activeArtistFilter.title}</strong></span>
+          <span class="truncate">{t('view.artistFilter')} <strong>{libraryStore.activeArtistFilter.title}</strong></span>
           <button
             type="button"
             onclick={() => void libraryStore.clearArtistFilter()}
             class="shrink-0 rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--on-surface)] hover:border-[var(--accent)]"
           >
-            Ver todos
+            {t('view.clearArtistFilter')}
           </button>
         </div>
       {/if}
 
       {#if authStore.hasBothProviders}
-        <div class="flex items-center rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-0.5 text-[11px]" role="group" aria-label="Filtrar proveedor">
+        <div class="flex items-center rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-0.5 text-[11px]" role="group" aria-label={t('view.filterProvider')}>
           {#each [
-            { id: 'all', label: 'Todos' },
+            { id: 'all', label: t('common.all') },
             { id: 'plex', label: 'Plex' },
             { id: 'jellyfin', label: 'Jellyfin' },
           ] as opt (opt.id)}
@@ -91,9 +92,9 @@
       {/if}
 
       <div class="hidden items-center gap-2 text-[11px] text-[var(--on-surface-muted)] sm:flex">
-        <span class="limusc-kbd">j/k</span><span>mover</span>
-        <span class="limusc-kbd">d</span><span>descarga</span>
-        <span class="limusc-kbd">Enter</span><span>abrir</span>
+        <span class="limusc-kbd">j/k</span><span>{t('view.hintMove')}</span>
+        <span class="limusc-kbd">d</span><span>{t('view.hintDownload')}</span>
+        <span class="limusc-kbd">Enter</span><span>{t('view.hintOpen')}</span>
       </div>
     </div>
   </div>
@@ -112,22 +113,22 @@
     {:else if showError}
       <div role="alert" class="flex flex-col items-center justify-center rounded-[4px] border border-[var(--error)] bg-[var(--error-container)]/40 px-6 py-16 text-center">
         <Icon name="alert-triangle" size={28} class="text-[var(--error)]" />
-        <p class="mt-3 text-[13.5px] font-medium text-[var(--on-surface)]">No se pudo cargar la biblioteca</p>
+        <p class="mt-3 text-[13.5px] font-medium text-[var(--on-surface)]">{t('view.libraryLoadError')}</p>
         <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">{libraryStore.albumsError}</p>
         <button
           type="button"
           onclick={retry}
           class="mt-4 rounded-[4px] border border-[var(--error)] px-3 py-1.5 text-[12px] font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
         >
-          Reintentar
+          {t('common.retry')}
         </button>
       </div>
     {:else if albums.length === 0}
       <div class="flex flex-col items-center justify-center rounded-[4px] border border-dashed border-[var(--outline-variant)] bg-[var(--surface-low)] px-6 py-16 text-center">
         <Icon name="disc" size={28} class="text-[var(--outline)]" />
-        <p class="mt-3 text-[13.5px] font-medium text-[var(--on-surface)]">No hay álbumes disponibles</p>
+        <p class="mt-3 text-[13.5px] font-medium text-[var(--on-surface)]">{t('view.albumsEmptyTitle')}</p>
         <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">
-          Si estás en modo Solo Offline, desactívalo en el panel lateral para navegar tu biblioteca de Plex o Jellyfin, o descarga álbumes para escucharlos localmente.
+          {t('view.emptyHint')}
         </p>
       </div>
     {:else}
@@ -142,7 +143,7 @@
           >
             <button
               type="button"
-              aria-label={`Abrir álbum ${album.title} de ${album.artistName}`}
+              aria-label={t('view.openAlbum', { title: album.title, artist: album.artistName })}
               onpointerdown={(e) => dragStore.beginPotentialDrag(e, { kind: 'album', album })}
               onclick={() => {
                 if (dragStore.consumeRecentDrag()) return;
@@ -191,9 +192,9 @@
                     {/if}
                   </span>
                   {#if playingAlbumKey === album.ratingKey}
-                    <span class="font-semibold" style:color="var(--accent)">SONANDO</span>
+                    <span class="font-semibold" style:color="var(--accent)">{t('view.playingBadge')}</span>
                   {:else if album.isDownloaded}
-                    <span class="text-[var(--secondary)]">LOCAL</span>
+                    <span class="text-[var(--secondary)]">{t('view.localBadge')}</span>
                   {:else}
                     <span class="text-[var(--on-surface-muted)]">{formatBitDepthRate(album.codecSummary)}</span>
                   {/if}
@@ -205,8 +206,8 @@
               type="button"
               data-no-drag
               onclick={(e) => handleDownloadToggle(e, album)}
-              aria-label={album.isDownloaded ? `Eliminar descarga de ${album.title}` : `Descargar ${album.title}`}
-              title={album.isDownloaded ? 'Descargado localmente (clic para eliminar)' : 'Descargar álbum (d)'}
+              aria-label={album.isDownloaded ? t('view.removeDownload', { title: album.title }) : t('view.downloadTitle', { title: album.title })}
+              title={album.isDownloaded ? t('view.downloadedTooltip') : t('view.downloadAlbumTooltip')}
               class="absolute top-4 right-4 z-10 flex min-h-6 min-w-6 items-center justify-center gap-1 rounded-[3px] border px-1.5 py-0.5 text-[10.5px] font-medium limusc-mono-nums transition-opacity {album.isDownloaded || album.downloadedCount > 0
                 ? 'border-[var(--tertiary)] bg-[var(--tertiary)] text-[var(--tertiary-on)] opacity-100'
                 : 'border-[var(--outline-variant)] bg-[var(--surface-dim)]/95 text-[var(--on-surface)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100'}"

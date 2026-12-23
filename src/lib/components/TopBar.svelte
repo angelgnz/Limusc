@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { t } from '../i18n/index.svelte';
   import { authStore } from '../stores/auth.svelte';
   import { libraryStore } from '../stores/library.svelte';
   import { uiStore } from '../stores/ui.svelte';
@@ -51,12 +52,12 @@
       </span>
     </div>
 
-    <nav aria-label="Vistas principales" class="flex items-center gap-1 md:hidden">
+    <nav aria-label={t('nav.mainViews')} class="flex items-center gap-1 md:hidden">
       {#each [
-        { id: 'library', label: 'Biblioteca' },
-        { id: 'albums', label: 'Álbumes' },
-        { id: 'artists', label: 'Artistas' },
-        { id: 'playlists', label: 'Playlists' },
+        { id: 'library', label: 'nav.library' },
+        { id: 'albums', label: 'nav.albums' },
+        { id: 'artists', label: 'nav.artists' },
+        { id: 'playlists', label: 'nav.playlists' },
       ] as tab (tab.id)}
         <button
           type="button"
@@ -66,7 +67,7 @@
             ? 'border-[var(--outline-variant)] bg-[var(--surface-high)] text-[var(--on-surface)]'
             : 'border-transparent text-[var(--on-surface-muted)] hover:bg-[var(--surface-low)] hover:text-[var(--on-surface)]'}"
         >
-          {tab.label}
+          {t(tab.label)}
         </button>
       {/each}
     </nav>
@@ -80,7 +81,7 @@
     >
       <span class="flex min-w-0 items-center gap-2 truncate">
         <Icon name="search" size={13} />
-        <span class="truncate">Saltar a artista o álbum...</span>
+        <span class="truncate">{t('topbar.search')}</span>
       </span>
       <span class="limusc-kbd shrink-0">Ctrl+K</span>
     </button>
@@ -91,9 +92,9 @@
     <div class="flex items-center gap-1 md:hidden">
       <button
         type="button"
-        aria-label="Descargas locales"
+        aria-label={t('topbar.localDownloads')}
         aria-current={uiStore.view === 'downloads' ? 'page' : undefined}
-        title="Descargas locales"
+        title={t('topbar.localDownloads')}
         onclick={() => uiStore.navigate('downloads')}
         class="flex h-7 w-7 items-center justify-center rounded-[4px] border {uiStore.view === 'downloads'
           ? 'border-[var(--outline-variant)] bg-[var(--surface-high)] text-[var(--secondary)]'
@@ -105,8 +106,8 @@
         type="button"
         role="switch"
         aria-checked={authStore.offlineOnly}
-        aria-label="Modo Solo Offline"
-        title={authStore.offlineOnly ? 'Solo Offline: ON' : 'Solo Offline: OFF'}
+        aria-label={t('topbar.offlineMode')}
+        title={authStore.offlineOnly ? t('topbar.offlineOn') : t('topbar.offlineOff')}
         onclick={handleToggleOffline}
         class="flex h-7 w-7 items-center justify-center rounded-[4px] border {authStore.offlineOnly
           ? 'border-[var(--tertiary)] bg-[var(--tertiary-container)] text-[var(--on-surface)]'
@@ -116,9 +117,9 @@
       </button>
       <button
         type="button"
-        aria-label="Ajustes"
+        aria-label={t('nav.settings')}
         aria-current={uiStore.view === 'settings' ? 'page' : undefined}
-        title="Ajustes"
+        title={t('nav.settings')}
         onclick={() => uiStore.navigate('settings')}
         class="flex h-7 w-7 items-center justify-center rounded-[4px] border {uiStore.view === 'settings'
           ? 'border-[var(--outline-variant)] bg-[var(--surface-high)] text-[var(--on-surface)]'
@@ -131,10 +132,10 @@
     <button
       type="button"
       onclick={() => (uiStore.queueOpen = !uiStore.queueOpen)}
-      aria-label="Alternar cola de reproducción"
+      aria-label={t('topbar.toggleQueue')}
       aria-expanded={uiStore.queueOpen}
       aria-controls="queue-panel"
-      title="Cola Up Next"
+      title={t('topbar.upNext')}
       class="flex h-7 w-7 items-center justify-center rounded-[4px] border border-transparent text-[var(--on-surface-muted)] hover:border-[var(--outline-variant)] hover:bg-[var(--surface-low)] hover:text-[var(--on-surface)]"
     >
       <Icon name="panel-right" size={14} />
@@ -144,7 +145,7 @@
       <button
         type="button"
         onclick={() => handleWinAction('min')}
-        aria-label="Minimizar ventana"
+        aria-label={t('topbar.minimize')}
         class="flex h-6 w-6 items-center justify-center rounded-[3px] text-[var(--on-surface-muted)] hover:bg-[var(--surface-high)] hover:text-[var(--on-surface)]"
       >
         <Icon name="minimize" size={12} />
@@ -152,7 +153,7 @@
       <button
         type="button"
         onclick={() => handleWinAction('max')}
-        aria-label="Maximizar ventana"
+        aria-label={t('topbar.maximize')}
         class="flex h-6 w-6 items-center justify-center rounded-[3px] text-[var(--on-surface-muted)] hover:bg-[var(--surface-high)] hover:text-[var(--on-surface)]"
       >
         <Icon name="maximize" size={11} />
@@ -160,7 +161,7 @@
       <button
         type="button"
         onclick={() => handleWinAction('close')}
-        aria-label="Cerrar ventana"
+        aria-label={t('topbar.close')}
         class="flex h-6 w-6 items-center justify-center rounded-[3px] text-[var(--on-surface-muted)] hover:bg-[var(--error-container)] hover:text-[var(--error)]"
       >
         <Icon name="close" size={12} />

@@ -7,6 +7,7 @@
   import type { Album, Playlist, Track } from '../types';
   import { formatBitDepthRate } from '../utils/format';
   import Icon from './Icon.svelte';
+  import { t } from '../i18n/index.svelte';
 
   let dialogEl: HTMLDialogElement | undefined = $state();
   let inputEl: HTMLInputElement | undefined = $state();
@@ -32,8 +33,8 @@
       for (const a of libraryStore.searchResults.albums) {
         out.push({ kind: 'album', album: a });
       }
-      for (const t of libraryStore.searchResults.tracks) {
-        out.push({ kind: 'track', track: t });
+      for (const tr of libraryStore.searchResults.tracks) {
+        out.push({ kind: 'track', track: tr });
       }
       for (const p of libraryStore.searchResults.playlists) {
         out.push({ kind: 'playlist', playlist: p });
@@ -43,7 +44,7 @@
     out.push({
       kind: 'action',
       id: 'toggle-mini',
-      label: uiStore.miniPlayer ? 'Salir de modo Mini-Player' : 'Activar modo Mini-Player',
+      label: uiStore.miniPlayer ? t('palette.exitMini') : t('palette.enterMini'),
       hint: 'Ctrl+M',
     });
     return out;
@@ -121,11 +122,11 @@
       if (target?.kind === 'album') {
         e.preventDefault();
         void downloadsStore.downloadAlbum(target.album);
-        uiStore.showToast(`Descarga encolada: ${target.album.title}`);
+        uiStore.showToast(t('toast.downloadQueued', { title: target.album.title }));
       } else if (target?.kind === 'track') {
         e.preventDefault();
         void downloadsStore.downloadTrack(target.track);
-        uiStore.showToast(`Descarga encolada: ${target.track.title}`);
+        uiStore.showToast(t('toast.downloadQueued', { title: target.track.title }));
       }
     }
   }
@@ -146,7 +147,7 @@
   onkeydown={handlePaletteKey}
   class="limusc-dialog"
 >
-  <h1 id="palette-heading" class="sr-only">Paleta de comandos</h1>
+  <h1 id="palette-heading" class="sr-only">{t('palette.title')}</h1>
 
   <div class="flex items-center gap-2.5 border-b border-[var(--outline-variant)] px-3.5 py-2.5">
     <Icon name="terminal" size={15} class="shrink-0 text-[var(--on-surface-muted)]" />
@@ -155,8 +156,8 @@
       type="search"
       value={query}
       oninput={handleQueryInput}
-      aria-label="Buscar en la biblioteca"
-      placeholder="Buscar artista, álbum, pista o acción..."
+      aria-label={t('palette.searchLabel')}
+      placeholder={t('palette.placeholder')}
       autocomplete="off"
       class="w-full bg-transparent text-[13.5px] text-[var(--on-surface)] placeholder:text-[var(--outline)]"
     />
@@ -171,8 +172,8 @@
 
   <div class="max-h-[380px] overflow-y-auto p-2">
     <div class="flex items-center justify-between px-2 py-1 text-[11px] font-medium text-[var(--outline)] limusc-mono-nums">
-      <span>Coincidencias</span>
-      <span>{items.length} resultados</span>
+      <span>{t('palette.matches')}</span>
+      <span>{t('palette.results', { count: items.length })}</span>
     </div>
 
     <ul class="flex flex-col gap-0.5">
@@ -208,7 +209,7 @@
               <div class="flex shrink-0 items-center gap-2">
                 {#if idx === selectedIdx}
                   <span class="rounded-[3px] bg-[var(--tertiary)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--tertiary-on)] limusc-mono-nums">
-                    d · offline
+                    {t('palette.hintOffline')}
                   </span>
                   <span class="rounded-[3px] bg-[var(--primary)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--on-primary)] limusc-mono-nums">
                     Enter
@@ -232,7 +233,7 @@
                 </div>
               </div>
               <span class="shrink-0 text-[11px] text-[var(--secondary)] limusc-mono-nums">
-                {item.track.isLocal ? 'Local' : 'Direct'}
+                {item.track.isLocal ? t('common.local') : t('palette.trackRemote')}
               </span>
             {:else if item.kind === 'playlist'}
               <div class="flex min-w-0 items-center gap-3">
@@ -242,11 +243,11 @@
                 <div class="min-w-0">
                   <div class="truncate text-[13px] font-medium text-[var(--on-surface)]">{item.playlist.title}</div>
                   <div class="truncate text-[11px] text-[var(--on-surface-muted)]">
-                    {item.playlist.leafCount} pistas
+                    {t('common.tracks', { count: item.playlist.leafCount })}
                   </div>
                 </div>
               </div>
-              <span class="shrink-0 text-[11px] text-[var(--secondary)]">Playlist</span>
+              <span class="shrink-0 text-[11px] text-[var(--secondary)]">{t('palette.playlist')}</span>
             {:else}
               <div class="flex min-w-0 items-center gap-2.5">
                 <Icon name="refresh" size={13} class="shrink-0 text-[var(--on-surface-muted)]" />
@@ -262,12 +263,15 @@
 
   <div class="flex items-center justify-between border-t border-[var(--outline-variant)] bg-[var(--surface-dim)] px-3.5 py-2 text-[11px] text-[var(--on-surface-muted)]">
     <div class="flex items-center gap-2.5">
-      <span class="flex items-center gap-1"><span class="limusc-kbd">j/k</span> navegar</span>
-      <span class="flex items-center gap-1"><span class="limusc-kbd">Enter</span> reproducir</span>
-      <span class="flex items-center gap-1"><span class="limusc-kbd">d</span> descarga</span>
+      <span class="flex items-center gap-1"><span class="limusc-kbd">j/k</span> {t('view.hintNavigate')}</span>
+      <span class="flex items-center gap-1"><span class="limusc-kbd">Enter</span> {t('view.hintPlay')}</span>
+      <span class="flex items-center gap-1"><span class="limusc-kbd">d</span> {t('view.hintDownload')}</span>
     </div>
     <span class="limusc-mono-nums text-[var(--outline)]">
-      Tema {themeStore.modeLabel} · {themeStore.scheme === 'light' ? 'Light' : 'Dark'}
+      {t('palette.theme', {
+        mode: themeStore.mode === 'chameleon' ? t('settings.chameleon') : t('settings.custom'),
+        scheme: themeStore.scheme === 'light' ? t('settings.light') : t('settings.dark'),
+      })}
     </span>
   </div>
 </dialog>

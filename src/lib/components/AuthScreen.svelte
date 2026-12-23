@@ -1,5 +1,6 @@
 <script lang="ts">
   import { openUrl } from '@tauri-apps/plugin-opener';
+  import { t } from '../i18n/index.svelte';
   import { authStore } from '../stores/auth.svelte';
   import { downloadsStore } from '../stores/downloads.svelte';
   import { libraryStore } from '../stores/library.svelte';
@@ -79,11 +80,11 @@
     </div>
 
     <p class="mt-2 text-[13px] text-[var(--on-surface-muted)]">
-      Conecta Plex, Jellyfin o ambos a la vez con reproducción directa sobre PipeWire (libmpv).
+      {t('auth.tagline')}
     </p>
 
     <!-- Provider Tabs -->
-    <div class="mt-4 grid grid-cols-2 gap-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5" role="group" aria-label="Proveedor">
+    <div class="mt-4 grid grid-cols-2 gap-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5" role="group" aria-label={t('auth.provider')}>
       <button
         type="button"
         aria-pressed={tab === 'plex'}
@@ -124,13 +125,13 @@
           {#if authStore.pinAuth}
             <div aria-live="polite" class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] p-4 text-center">
               <div class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
-                Autoriza en plex.tv
+                {t('auth.plexAuthorize')}
               </div>
               <div class="mt-1.5 font-[var(--font-mono)] text-[26px] font-medium tracking-[0.18em] text-[var(--on-surface)]">
                 {authStore.pinAuth.code}
               </div>
               <div class="mt-2 text-[11.5px] text-[var(--on-surface-muted)]">
-                Esperando confirmación de OAuth en tu navegador...
+                {t('auth.plexWaiting')}
               </div>
               <div class="mt-3 flex justify-center gap-2">
                 <button
@@ -138,7 +139,7 @@
                   onclick={() => openUrl(authStore.pinAuth!.authUrl)}
                   class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-high)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface)]"
                 >
-                  Abrir navegador otra vez
+                  {t('auth.reopenBrowser')}
                 </button>
                 <button
                   type="button"
@@ -148,7 +149,7 @@
                   }}
                   class="rounded-[4px] border border-transparent px-2.5 py-1 text-[11.5px] text-[var(--on-surface-muted)] hover:text-[var(--on-surface)]"
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
               </div>
             </div>
@@ -162,7 +163,7 @@
               style:color="var(--accent-on)"
             >
               <Icon name="server" size={14} />
-              {authStore.loading ? 'Solicitando PIN...' : 'Iniciar sesión con Plex (PIN/OAuth)'}
+              {authStore.loading ? t('auth.requestingPin') : t('auth.signInPlex')}
             </button>
           {/if}
         </div>
@@ -170,7 +171,7 @@
         <div class="mt-4 flex flex-col gap-3">
           <div class="flex items-center justify-between text-[12px]">
             <span class="text-[var(--on-surface-muted)]">
-              Sesión: <span class="text-[var(--on-surface)]">{authStore.session?.username ?? 'Plex User'}</span>
+              {t('auth.session')} <span class="text-[var(--on-surface)]">{authStore.session?.username ?? t('auth.plexUserFallback')}</span>
             </span>
             <button
               type="button"
@@ -178,7 +179,7 @@
               class="flex items-center gap-1 text-[11.5px] text-[var(--accent)] hover:underline"
             >
               <Icon name="refresh" size={12} />
-              Buscar servidores
+              {t('auth.searchServers')}
             </button>
           </div>
 
@@ -189,7 +190,7 @@
               disabled={authStore.loading}
               class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-2 text-[12.5px] text-[var(--on-surface)]"
             >
-              {authStore.loading ? 'Buscando servidores Plex...' : 'Descubrir servidores Plex'}
+              {authStore.loading ? t('auth.searchingServers') : t('auth.discoverServers')}
             </button>
           {:else}
             <ul class="flex flex-col gap-1.5">
@@ -203,11 +204,11 @@
                     <div>
                       <div class="text-[13px] font-medium text-[var(--on-surface)]">{srv.name}</div>
                       <div class="text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums">
-                        {srv.isLocal ? 'Conexión local prioritaria' : srv.isRelay ? 'Relay remoto' : 'Remoto directo'}
+                        {srv.isLocal ? t('auth.serverLocal') : srv.isRelay ? t('auth.serverRelay') : t('auth.serverRemote')}
                       </div>
                     </div>
                     <span class="text-[11px] text-[var(--secondary)] limusc-mono-nums">
-                      Conectar
+                      {t('auth.connect')}
                     </span>
                   </button>
                 </li>
@@ -221,14 +222,14 @@
       <div class="mt-4 flex flex-col gap-3">
         <div class="flex flex-col gap-1">
           <label for="jf-auth-url" class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
-            URL del servidor
+            {t('common.serverUrl')}
           </label>
           <div class="flex gap-2">
             <input
               id="jf-auth-url"
               type="url"
               bind:value={jfUrl}
-              placeholder="http://servidor:8096"
+              placeholder={t('common.serverUrlPlaceholder')}
               class="min-w-0 flex-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-2.5 py-1.5 text-[12.5px] text-[var(--on-surface)] limusc-mono-nums"
             />
             <button
@@ -237,7 +238,7 @@
               disabled={authStore.loading}
               class="shrink-0 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1.5 text-[12px] text-[var(--on-surface)] hover:border-[var(--outline)]"
             >
-              Verificar
+              {t('auth.verify')}
             </button>
           </div>
         </div>
@@ -246,12 +247,12 @@
           <div class="flex items-center justify-between rounded-[4px] border border-[var(--secondary-container)] bg-[var(--secondary-container)]/50 px-2.5 py-1.5 text-[11.5px] text-[var(--on-surface)] limusc-mono-nums">
             <span>{authStore.jellyfinInfo.serverName} {authStore.jellyfinInfo.version ? `v${authStore.jellyfinInfo.version}` : ''}</span>
             <span class="text-[var(--secondary)]">
-              {authStore.jellyfinInfo.quickConnectEnabled ? 'QC OK' : 'Online'}
+              {authStore.jellyfinInfo.quickConnectEnabled ? t('auth.qcOk') : t('auth.online')}
             </span>
           </div>
         {/if}
 
-        <div class="flex gap-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5 text-[11.5px]" role="group" aria-label="Método de inicio de sesión">
+        <div class="flex gap-1 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] p-0.5 text-[11.5px]" role="group" aria-label={t('auth.loginMethod')}>
           <button
             type="button"
             aria-pressed={jfMethod === 'password'}
@@ -264,7 +265,7 @@
               ? 'bg-[var(--surface-high)] text-[var(--on-surface)]'
               : 'text-[var(--on-surface-muted)]'}"
           >
-            Usuario y contraseña
+            {t('auth.userAndPassword')}
           </button>
           <button
             type="button"
@@ -282,27 +283,27 @@
           <form onsubmit={handleJfPasswordLogin} class="flex flex-col gap-2.5">
             <div class="flex flex-col gap-1">
               <label for="jf-auth-user" class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
-                Usuario
+                {t('common.username')}
               </label>
               <input
                 id="jf-auth-user"
                 type="text"
                 bind:value={jfUser}
                 required
-                placeholder="Usuario"
+                placeholder={t('common.username')}
                 autocomplete="username"
                 class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-2.5 py-1.5 text-[12.5px] text-[var(--on-surface)]"
               />
             </div>
             <div class="flex flex-col gap-1">
               <label for="jf-auth-pass" class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
-                Contraseña
+                {t('common.password')}
               </label>
               <input
                 id="jf-auth-pass"
                 type="password"
                 bind:value={jfPass}
-                placeholder="Contraseña"
+                placeholder={t('common.password')}
                 autocomplete="current-password"
                 class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-dim)] px-2.5 py-1.5 text-[12.5px] text-[var(--on-surface)]"
               />
@@ -315,19 +316,19 @@
               style:color="var(--accent-on)"
             >
               <Icon name="server" size={14} />
-              {authStore.loading ? 'Conectando...' : 'Conectar a Jellyfin'}
+              {authStore.loading ? t('auth.connecting') : t('auth.connectJellyfin')}
             </button>
           </form>
         {:else if authStore.jellyfinQuickConnect}
           <div aria-live="polite" class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] p-4 text-center">
             <div class="text-[11.5px] font-medium text-[var(--on-surface-muted)]">
-              Ingresa este código en Jellyfin
+              {t('auth.qcEnterCode')}
             </div>
             <div class="mt-1.5 font-[var(--font-mono)] text-[26px] font-medium tracking-[0.18em] text-[var(--on-surface)]">
               {authStore.jellyfinQuickConnect.code}
             </div>
             <div class="mt-2 text-[11.5px] text-[var(--on-surface-muted)]">
-              Esperando autorización (Ajustes → Quick Connect)...
+              {t('auth.qcWaiting')}
             </div>
             <button
               type="button"
@@ -337,7 +338,7 @@
               }}
               class="mt-3 rounded-[4px] border border-[var(--outline-variant)] px-2.5 py-1 text-[11.5px] text-[var(--on-surface-muted)] hover:text-[var(--on-surface)]"
             >
-              Cancelar
+              {t('common.cancel')}
             </button>
           </div>
         {:else}
@@ -350,7 +351,7 @@
             style:color="var(--accent-on)"
           >
             <Icon name="server" size={14} />
-            {authStore.loading ? 'Generando código...' : 'Generar código Quick Connect'}
+            {authStore.loading ? t('auth.qcGenerating') : t('auth.qcGenerate')}
           </button>
         {/if}
       </div>
@@ -364,7 +365,7 @@
           class="flex w-full items-center justify-center gap-2 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1.5 text-[12px] text-[var(--on-surface)] hover:border-[var(--secondary)]"
         >
           <Icon name="wifi-off" size={13} class="text-[var(--secondary)]" />
-          Entrar en modo Solo Offline ({downloadsStore.diskUsage.trackCount} pistas locales)
+          {t('auth.enterOffline', { tracks: t('auth.localTracks', { count: downloadsStore.diskUsage.trackCount }) })}
         </button>
       </div>
     {/if}

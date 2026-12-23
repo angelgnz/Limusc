@@ -4,6 +4,7 @@
   import { uiStore } from '../stores/ui.svelte';
   import { formatSpecsShort, formatTimeMs } from '../utils/format';
   import Icon from './Icon.svelte';
+  import { t } from '../i18n/index.svelte';
 
   let track = $derived(playbackStore.currentTrack);
   let isPlaying = $derived(playbackStore.snapshot.status === 'playing');
@@ -69,11 +70,11 @@
   <div
     role="slider"
     tabindex="0"
-    aria-label="Progreso de reproducción"
+    aria-label={t('player.progress')}
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={Math.round(playbackStore.progressPercent)}
-    aria-valuetext={`${formatTimeMs(playbackStore.snapshot.positionMs)} de ${formatTimeMs(playbackStore.snapshot.durationMs)}`}
+    aria-valuetext={t('player.progressValue', { position: formatTimeMs(playbackStore.snapshot.positionMs), duration: formatTimeMs(playbackStore.snapshot.durationMs) })}
     onpointerdown={handleSeekPointerDown}
     onpointermove={handleSeekPointerMove}
     onpointerup={handleSeekPointerUp}
@@ -97,10 +98,10 @@
         type="button"
         onclick={() => uiStore.navigate('now-playing')}
         class="h-10 w-10 shrink-0 overflow-hidden rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface-high)]"
-        aria-label="Abrir vista Now Playing"
+        aria-label={t('player.openNowPlaying')}
       >
         {#if coverUrl}
-          <img src={coverUrl} alt={track?.albumTitle ?? 'Carátula'} width="40" height="40" class="h-full w-full object-cover" />
+          <img src={coverUrl} alt={track?.albumTitle ?? t('common.coverArt')} width="40" height="40" class="h-full w-full object-cover" />
         {:else}
           <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
             <Icon name="disc" size={18} />
@@ -116,7 +117,7 @@
             </span>
             {#if playbackStore.snapshot.currentSource === 'local'}
               <span class="shrink-0 rounded-[2px] border border-[var(--secondary-container)] bg-[var(--secondary-container)] px-1 py-0 text-[9.5px] text-[var(--on-secondary-container)] limusc-mono-nums">
-                LOCAL
+                {t('common.local').toUpperCase()}
               </span>
             {/if}
           </div>
@@ -124,8 +125,8 @@
             {track.artistName} · {track.albumTitle}
           </div>
         {:else}
-          <div class="text-[12.5px] text-[var(--on-surface-muted)]">Sin pista activa</div>
-          <div class="text-[11px] text-[var(--outline)]">Enter para reproducir · Space pausa</div>
+          <div class="text-[12.5px] text-[var(--on-surface-muted)]">{t('common.noActiveTrack')}</div>
+          <div class="text-[11px] text-[var(--outline)]">{t('player.emptyHint')}</div>
         {/if}
       </div>
     </div>
@@ -135,7 +136,7 @@
       <button
         type="button"
         onclick={() => playbackStore.prev()}
-        aria-label="Pista anterior"
+        aria-label={t('player.previous')}
         class="flex h-8 w-8 items-center justify-center rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface-muted)] hover:border-[var(--outline)] hover:text-[var(--on-surface)]"
       >
         <Icon name="prev" size={13} />
@@ -143,7 +144,7 @@
       <button
         type="button"
         onclick={() => playbackStore.togglePause()}
-        aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
+        aria-label={isPlaying ? t('player.pause') : t('player.play')}
         class="flex h-9 w-9 items-center justify-center rounded-[4px] border border-transparent limusc-morph"
         style:background-color="var(--accent)"
         style:color="var(--accent-on)"
@@ -153,7 +154,7 @@
       <button
         type="button"
         onclick={() => playbackStore.next()}
-        aria-label="Siguiente pista"
+        aria-label={t('player.next')}
         class="flex h-8 w-8 items-center justify-center rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface-muted)] hover:border-[var(--outline)] hover:text-[var(--on-surface)]"
       >
         <Icon name="next" size={13} />
@@ -167,10 +168,10 @@
           type="button"
           onclick={() => (uiStore.queueOpen = true)}
           class="hidden max-w-[190px] items-center gap-1.5 truncate rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-2 py-1 text-[11px] text-[var(--on-surface-muted)] hover:text-[var(--on-surface)] xl:flex"
-          title="Siguiente en cola (pre-cargada en RAM)"
+          title={t('player.nextInQueue')}
         >
           <Icon name="list-music" size={12} />
-          <span class="truncate">Sig: {playbackStore.nextTrack.title}</span>
+          <span class="truncate">{t('player.nextTrack', { title: playbackStore.nextTrack.title })}</span>
         </button>
       {/if}
 
@@ -193,7 +194,7 @@
         <button
           type="button"
           onclick={() => playbackStore.setVolume(playbackStore.snapshot.volume > 0 ? 0 : 85)}
-          aria-label={playbackStore.snapshot.volume === 0 ? 'Activar sonido' : 'Silenciar volumen'}
+          aria-label={playbackStore.snapshot.volume === 0 ? t('player.unmute') : t('player.mute')}
           class="flex h-7 w-7 items-center justify-center rounded-[4px] text-[var(--on-surface-muted)] hover:bg-[var(--surface)] hover:text-[var(--on-surface)]"
         >
           <Icon name={playbackStore.snapshot.volume === 0 ? 'volume-x' : 'volume'} size={14} />
@@ -203,7 +204,7 @@
           min="0"
           max="100"
           step="1"
-          aria-label="Volumen"
+          aria-label={t('player.volume')}
           value={playbackStore.snapshot.volume}
           oninput={(e) => playbackStore.setVolume(Number((e.currentTarget as HTMLInputElement).value))}
           class="limusc-range h-1 w-16 cursor-pointer"

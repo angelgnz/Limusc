@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte';
   import { downloadsStore } from '../stores/downloads.svelte';
   import { dragStore } from '../stores/drag.svelte';
   import { libraryStore } from '../stores/library.svelte';
@@ -28,10 +29,12 @@
   function handleDownloadAlbum() {
     if (allLocal) {
       void downloadsStore.removeAlbum(album.ratingKey).then(() => libraryStore.openAlbum(album));
-      uiStore.showToast(`Eliminado de almacenamiento local: ${album.title}`);
+      uiStore.showToast(t('toast.removedFromLocal', { title: album.title }));
     } else {
       void downloadsStore.downloadAlbum(album);
-      uiStore.showToast(`Descargando ${tracks.length} pistas de ${album.title}`);
+      uiStore.showToast(
+        t('toast.downloadingTracks', { tracks: t('common.tracks', { count: tracks.length }), title: album.title }),
+      );
     }
   }
 
@@ -64,13 +67,13 @@
       class="flex items-center gap-2 rounded-[4px] border border-transparent px-2 py-1 text-[12px] text-[var(--on-surface-muted)] hover:border-[var(--outline-variant)] hover:bg-[var(--surface-low)] hover:text-[var(--on-surface)]"
     >
       <Icon name="arrow-left" size={14} />
-      <span>{uiStore.lastListView === 'albums' ? 'Volver a Álbumes' : uiStore.lastListView === 'downloads' ? 'Volver a Descargas' : 'Volver a Biblioteca'}</span>
+      <span>{uiStore.lastListView === 'albums' ? t('nav.backToAlbums') : uiStore.lastListView === 'downloads' ? t('nav.backToDownloads') : t('nav.backToLibrary')}</span>
     </button>
 
     <div class="hidden items-center gap-2 text-[11px] text-[var(--on-surface-muted)] sm:flex">
-      <span class="limusc-kbd">j/k</span><span>navegar</span>
-      <span class="limusc-kbd">Enter</span><span>reproducir</span>
-      <span class="limusc-kbd">d</span><span>descargar</span>
+      <span class="limusc-kbd">j/k</span><span>{t('view.hintNavigate')}</span>
+      <span class="limusc-kbd">Enter</span><span>{t('view.hintPlay')}</span>
+      <span class="limusc-kbd">d</span><span>{t('view.hintDownload')}</span>
     </div>
   </div>
 
@@ -92,7 +95,12 @@
 
       <div class="flex min-w-0 flex-1 flex-col gap-2">
         <div class="text-[11.5px] font-medium text-[var(--on-surface-muted)] limusc-mono-nums">
-          Álbum · {album.provider === 'jellyfin' ? 'Jellyfin' : 'Plex'} · {album.year ?? '—'} · {tracks.length} pistas · {formatAlbumDuration(tracks)}
+          {t('album.header', {
+            provider: album.provider === 'jellyfin' ? 'Jellyfin' : 'Plex',
+            year: album.year ?? '—',
+            tracks: t('common.tracks', { count: tracks.length }),
+            duration: formatAlbumDuration(tracks),
+          })}
         </div>
         <h1 class="truncate font-[var(--font-display)] text-[28px] font-bold tracking-[-0.025em] text-[var(--on-surface)]">
           {album.title}
@@ -114,7 +122,7 @@
             style:color="var(--accent-on)"
           >
             <Icon name="play" size={13} />
-            Reproducir
+            {t('common.play')}
           </button>
 
           <button
@@ -123,7 +131,7 @@
             class="flex items-center gap-2 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--on-surface)] hover:border-[var(--outline)]"
           >
             <Icon name="shuffle" size={13} />
-            Aleatorio
+            {t('common.shuffle')}
           </button>
 
           <button
@@ -134,7 +142,7 @@
               : 'border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface)] hover:border-[var(--outline)]'}"
           >
             <Icon name={allLocal ? 'check' : 'download'} size={13} />
-            {allLocal ? 'Descargado' : 'Descargar álbum'}
+            {allLocal ? t('album.downloaded') : t('album.download')}
           </button>
         </div>
       </div>
@@ -143,7 +151,7 @@
     <!-- Track table -->
     <div class="p-4">
       {#if libraryStore.albumTracksLoading && tracks.length === 0}
-        <div class="flex flex-col gap-1.5" aria-busy="true" aria-label="Cargando pistas">
+        <div class="flex flex-col gap-1.5" aria-busy="true" aria-label={t('album.loadingTracks')}>
           {#each Array(6) as _, i (i)}
             <div class="h-9 w-full rounded-[3px] border border-[var(--outline-variant)]/50 bg-[var(--surface-low)]"></div>
           {/each}
@@ -151,29 +159,29 @@
       {:else if libraryStore.albumTracksError && tracks.length === 0}
         <div role="alert" class="flex flex-col items-center justify-center rounded-[4px] border border-[var(--error)] bg-[var(--error-container)]/40 px-6 py-12 text-center">
           <Icon name="alert-triangle" size={24} class="text-[var(--error)]" />
-          <p class="mt-2.5 text-[13px] font-medium text-[var(--on-surface)]">No se pudieron cargar las pistas</p>
+          <p class="mt-2.5 text-[13px] font-medium text-[var(--on-surface)]">{t('album.loadError')}</p>
           <p class="mt-1 max-w-md text-[12px] text-[var(--on-surface-muted)]">{libraryStore.albumTracksError}</p>
           <button
             type="button"
             onclick={() => void libraryStore.openAlbum(album)}
             class="mt-3 rounded-[4px] border border-[var(--error)] px-3 py-1.5 text-[12px] font-medium text-[var(--on-surface)] hover:bg-[var(--error-container)]"
           >
-            Reintentar
+            {t('common.retry')}
           </button>
         </div>
       {:else if tracks.length === 0}
         <div class="rounded-[4px] border border-dashed border-[var(--outline-variant)] bg-[var(--surface-low)] px-6 py-10 text-center text-[13px] text-[var(--on-surface-muted)]">
-          Este álbum no tiene pistas disponibles.
+          {t('album.empty')}
         </div>
       {:else}
         <table class="w-full border-collapse text-left text-[12.5px]">
           <thead>
             <tr class="border-b border-[var(--outline-variant)] text-[11px] font-medium text-[var(--on-surface-muted)] limusc-mono-nums">
               <th class="w-10 px-2 py-2">#</th>
-              <th class="px-2 py-2">Título</th>
-              <th class="hidden px-2 py-2 md:table-cell">Formato</th>
-              <th class="w-32 px-2 py-2">Estado</th>
-              <th class="w-16 px-2 py-2 text-right">Duración</th>
+              <th class="px-2 py-2">{t('album.colTitle')}</th>
+              <th class="hidden px-2 py-2 md:table-cell">{t('album.colFormat')}</th>
+              <th class="w-32 px-2 py-2">{t('album.colStatus')}</th>
+              <th class="w-16 px-2 py-2 text-right">{t('album.colDuration')}</th>
             </tr>
           </thead>
           <tbody>
@@ -228,7 +236,7 @@
                 <td class="px-2 py-2.5">
                   {#if trackDlStatus(track)?.status === 'downloading' || trackDlStatus(track)?.status === 'queued'}
                     <span class="flex items-center gap-1.5 text-[11px] text-[var(--tertiary)] limusc-mono-nums">
-                      <span>{trackDlStatus(track)?.status === 'queued' ? 'En cola' : `${Math.round(trackDlStatus(track)?.percent ?? 0)}%`}</span>
+                      <span>{trackDlStatus(track)?.status === 'queued' ? t('album.queued') : `${Math.round(trackDlStatus(track)?.percent ?? 0)}%`}</span>
                     </span>
                   {:else if isLocalTrack(track)}
                     <button
@@ -238,11 +246,11 @@
                         e.stopPropagation();
                         handleTrackDownload(track);
                       }}
-                      title="Eliminar copia local"
+                      title={t('album.removeLocalCopy')}
                       class="flex min-h-6 items-center gap-1 rounded-[3px] border border-[var(--secondary-container)] bg-[var(--secondary-container)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--on-secondary-container)]"
                     >
                       <Icon name="check" size={11} />
-                      Local
+                      {t('common.local')}
                     </button>
                   {:else}
                     <button
@@ -255,7 +263,7 @@
                       class="flex min-h-6 items-center gap-1 rounded-[3px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-1.5 py-0.5 text-[10.5px] text-[var(--on-surface-muted)] hover:border-[var(--outline)] hover:text-[var(--on-surface)]"
                     >
                       <Icon name="download" size={11} />
-                      Descargar
+                      {t('album.trackDownload')}
                     </button>
                   {/if}
                 </td>

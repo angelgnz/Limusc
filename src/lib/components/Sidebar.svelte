@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t, type MessageKey } from '../i18n/index.svelte';
   import { authStore } from '../stores/auth.svelte';
   import { downloadsStore } from '../stores/downloads.svelte';
   import { libraryStore } from '../stores/library.svelte';
@@ -9,21 +10,21 @@
   import Icon from './Icon.svelte';
 
   let syncText = $derived.by(() => {
-    if (authStore.offlineOnly) return 'Offline Only';
+    if (authStore.offlineOnly) return t('sync.offlineOnly');
     const p = authStore.connectionStatus.plexConnected;
     const j = authStore.connectionStatus.jellyfinConnected;
-    if (p && j) return 'Plex + Jellyfin';
-    if (p) return authStore.connectionStatus.isLocal ? 'Plex (Local)' : 'Plex';
-    if (j) return 'Jellyfin';
-    return 'Disconnected';
+    if (p && j) return t('sync.both');
+    if (p) return authStore.connectionStatus.isLocal ? t('sync.plexLocal') : t('sync.plex');
+    if (j) return t('sync.jellyfin');
+    return t('sync.disconnected');
   });
 
-  const navItems: { id: ViewId; label: string; icon: 'disc' | 'library' | 'users' | 'list-music' }[] = [
-    { id: 'now-playing', label: 'Reproduciendo', icon: 'disc' },
-    { id: 'library', label: 'Biblioteca', icon: 'library' },
-    { id: 'artists', label: 'Artistas', icon: 'users' },
-    { id: 'albums', label: 'Álbumes', icon: 'disc' },
-    { id: 'playlists', label: 'Playlists', icon: 'list-music' },
+  const navItems: { id: ViewId; label: MessageKey; icon: 'disc' | 'library' | 'users' | 'list-music' }[] = [
+    { id: 'now-playing', label: 'nav.nowPlaying', icon: 'disc' },
+    { id: 'library', label: 'nav.library', icon: 'library' },
+    { id: 'artists', label: 'nav.artists', icon: 'users' },
+    { id: 'albums', label: 'nav.albums', icon: 'disc' },
+    { id: 'playlists', label: 'nav.playlists', icon: 'list-music' },
   ];
 
   function isNavActive(id: ViewId): boolean {
@@ -45,7 +46,7 @@
 
 <aside class="hidden w-[212px] shrink-0 flex-col justify-between border-r border-[var(--outline-variant)] bg-[var(--surface-dim)] p-2.5 md:flex">
   <div class="flex flex-col gap-4">
-    <nav aria-label="Navegación lateral" class="flex flex-col gap-0.5">
+    <nav aria-label={t('nav.sidebar')} class="flex flex-col gap-0.5">
       {#each navItems as item (item.id)}
         <button
           type="button"
@@ -56,14 +57,14 @@
             : 'border-transparent text-[var(--on-surface-muted)] hover:bg-[var(--surface-low)] hover:text-[var(--on-surface)]'}"
         >
           <Icon name={item.icon} size={14} class={isNavActive(item.id) ? 'text-[var(--accent)]' : ''} />
-          <span class="truncate">{item.label}</span>
+          <span class="truncate">{t(item.label)}</span>
         </button>
       {/each}
     </nav>
 
     <div class="flex flex-col gap-1 border-t border-[var(--outline-variant)] pt-3">
       <div class="px-2 pb-1 text-[11px] font-medium text-[var(--on-surface-muted)]">
-        Almacenamiento
+        {t('sidebar.storage')}
       </div>
       <button
         type="button"
@@ -75,7 +76,7 @@
       >
         <span class="flex items-center gap-2">
           <Icon name="hard-drive" size={14} class="text-[var(--secondary)]" />
-          <span>Descargas (Local)</span>
+          <span>{t('sidebar.localDownloads')}</span>
         </span>
         <span class="rounded-[3px] bg-[var(--surface-high)] px-1.5 py-0.5 text-[11px] text-[var(--secondary)] limusc-mono-nums">
           {downloadsStore.diskUsage.trackCount}
@@ -93,10 +94,10 @@
       >
         <span class="flex items-center gap-2">
           <Icon name="wifi-off" size={13} />
-          <span>Solo Offline</span>
+          <span>{t('sidebar.offlineOnly')}</span>
         </span>
         <span class="limusc-mono-nums text-[10.5px] font-medium">
-          {authStore.offlineOnly ? 'ON' : 'OFF'}
+          {authStore.offlineOnly ? t('common.on') : t('common.off')}
         </span>
       </button>
     </div>
@@ -105,20 +106,20 @@
   <div class="flex flex-col gap-2 border-t border-[var(--outline-variant)] pt-3">
     <div class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-2">
       <div class="flex items-center justify-between text-[11px] text-[var(--on-surface-muted)]">
-        <span>Espacio local</span>
+        <span>{t('sidebar.localSpace')}</span>
         <span class="text-[var(--on-surface)] limusc-mono-nums">
           {formatBytes(downloadsStore.diskUsage.totalBytes)}
         </span>
       </div>
       <div class="mt-1 flex items-center justify-between text-[10.5px] text-[var(--outline)] limusc-mono-nums">
-        <span>Audio: {formatBytes(downloadsStore.diskUsage.audioBytes)}</span>
-        <span>Carátulas: {formatBytes(downloadsStore.diskUsage.coverCacheBytes)}</span>
+        <span>{t('sidebar.audio', { size: formatBytes(downloadsStore.diskUsage.audioBytes) })}</span>
+        <span>{t('sidebar.covers', { size: formatBytes(downloadsStore.diskUsage.coverCacheBytes) })}</span>
       </div>
     </div>
 
     <div
       class="rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] px-2.5 py-2 text-[11px] limusc-mono-nums"
-      title={authStore.connectionStatus.serverName ?? 'Estado de sincronización'}
+      title={authStore.connectionStatus.serverName ?? t('sidebar.syncStatus')}
     >
       <div class="flex items-center gap-1.5 text-[var(--on-surface)]">
         <span
@@ -129,10 +130,10 @@
               ? 'var(--secondary)'
               : 'var(--error)'}
         ></span>
-        <span class="truncate">Sync: {syncText}</span>
+        <span class="truncate">{t('sidebar.sync', { status: syncText })}</span>
       </div>
       <div class="mt-1 flex items-center justify-between text-[10.5px] text-[var(--outline)]">
-        <span>Salida</span>
+        <span>{t('sidebar.audioOutput')}</span>
         <span class="text-[var(--on-surface-muted)]">{playbackStore.snapshot.outputDriver}</span>
       </div>
     </div>
@@ -146,7 +147,7 @@
         : 'border-transparent text-[var(--on-surface-muted)] hover:bg-[var(--surface-low)] hover:text-[var(--on-surface)]'}"
     >
       <Icon name="settings" size={14} />
-      <span>Ajustes</span>
+      <span>{t('nav.settings')}</span>
     </button>
   </div>
 </aside>
