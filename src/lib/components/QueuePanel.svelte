@@ -25,7 +25,9 @@
     id="queue-panel"
     aria-label={t('queue.label')}
     data-queue-dropzone
-    class="fixed inset-y-11 right-0 z-40 flex w-[276px] shrink-0 flex-col border-l bg-[var(--surface-dim)] transition-colors lg:static lg:inset-auto lg:z-auto {dragStore.active && dragStore.overQueue
+    class="fixed top-11 right-0 z-40 flex w-[276px] shrink-0 flex-col border-l bg-[var(--surface-dim)] transition-colors lg:static lg:inset-auto lg:z-auto {playbackStore.currentTrack && playbackStore.snapshot.status !== 'stopped'
+      ? 'bottom-[64px]'
+      : 'bottom-0'} {dragStore.active && dragStore.overQueue
       ? 'border-[var(--accent)]'
       : 'border-[var(--outline-variant)]'}"
   >

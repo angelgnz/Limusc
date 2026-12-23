@@ -26,6 +26,9 @@
   import { formatBytes, formatSpecsDetail, formatTimeMs } from './lib/utils/format';
 
   let showAuth = $derived(!authStore.offlineOnly && !authStore.hasAnyServer);
+  let showPlayerBar = $derived(
+    Boolean(playbackStore.currentTrack) && playbackStore.snapshot.status !== 'stopped',
+  );
   let currentTrack = $derived(playbackStore.currentTrack);
   let currentCover = $derived(
     currentTrack ? libraryStore.getCoverUrl(currentTrack.coverPath, currentTrack.thumbKey) : null,
@@ -73,6 +76,13 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'm') {
       e.preventDefault();
       void uiStore.toggleMiniPlayer();
+      return;
+    }
+
+    // Ctrl+, -> Settings toggle
+    if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+      e.preventDefault();
+      uiStore.navigate(uiStore.view === 'settings' ? uiStore.lastListView : 'settings');
       return;
     }
 
@@ -549,7 +559,9 @@
       <QueuePanel />
     </div>
 
-    <PlayerBar />
+    {#if showPlayerBar}
+      <PlayerBar />
+    {/if}
   </div>
 {/if}
 
@@ -560,7 +572,7 @@
 {#if uiStore.toast}
   <div
     role="status"
-    class="fixed right-4 bottom-20 z-50 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-high)] px-3 py-2 text-[12px] text-[var(--on-surface)]"
+    class="fixed right-4 z-50 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-high)] px-3 py-2 text-[12px] text-[var(--on-surface)] {showPlayerBar ? 'bottom-20' : 'bottom-4'}"
   >
     {uiStore.toast}
   </div>

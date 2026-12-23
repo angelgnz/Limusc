@@ -48,7 +48,7 @@
         LIMUSC
       </span>
       <span class="hidden text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums sm:inline">
-        v0.1.0 · tauri
+        v0.1.0
       </span>
     </div>
 
@@ -115,19 +115,20 @@
       >
         <Icon name="wifi-off" size={14} />
       </button>
-      <button
-        type="button"
-        aria-label={t('nav.settings')}
-        aria-current={uiStore.view === 'settings' ? 'page' : undefined}
-        title={t('nav.settings')}
-        onclick={() => uiStore.navigate('settings')}
-        class="flex h-7 w-7 items-center justify-center rounded-[4px] border {uiStore.view === 'settings'
-          ? 'border-[var(--outline-variant)] bg-[var(--surface-high)] text-[var(--on-surface)]'
-          : 'border-transparent text-[var(--on-surface-muted)] hover:border-[var(--outline-variant)] hover:bg-[var(--surface-low)] hover:text-[var(--on-surface)]'}"
-      >
-        <Icon name="settings" size={14} />
-      </button>
     </div>
+
+    <button
+      type="button"
+      aria-label={t('nav.settings')}
+      aria-current={uiStore.view === 'settings' ? 'page' : undefined}
+      title={t('topbar.settingsTooltip')}
+      onclick={() => uiStore.navigate(uiStore.view === 'settings' ? uiStore.lastListView : 'settings')}
+      class="flex h-7 w-7 items-center justify-center rounded-[4px] border {uiStore.view === 'settings'
+        ? 'border-[var(--outline-variant)] bg-[var(--surface-high)] text-[var(--accent)]'
+        : 'border-transparent text-[var(--on-surface-muted)] hover:border-[var(--outline-variant)] hover:bg-[var(--surface-low)] hover:text-[var(--on-surface)]'}"
+    >
+      <Icon name="settings" size={14} />
+    </button>
 
     <button
       type="button"

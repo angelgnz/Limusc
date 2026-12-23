@@ -137,17 +137,5 @@
         <span class="text-[var(--on-surface-muted)]">{playbackStore.snapshot.outputDriver}</span>
       </div>
     </div>
-
-    <button
-      type="button"
-      aria-current={uiStore.view === 'settings' ? 'page' : undefined}
-      onclick={() => uiStore.navigate('settings')}
-      class="flex items-center gap-2.5 rounded-[4px] border px-2.5 py-1.5 text-[12.5px] font-medium transition-colors {uiStore.view === 'settings'
-        ? 'border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface)]'
-        : 'border-transparent text-[var(--on-surface-muted)] hover:bg-[var(--surface-low)] hover:text-[var(--on-surface)]'}"
-    >
-      <Icon name="settings" size={14} />
-      <span>{t('nav.settings')}</span>
-    </button>
   </div>
 </aside>

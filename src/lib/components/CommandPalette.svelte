@@ -19,7 +19,7 @@
     | { kind: 'album'; album: Album }
     | { kind: 'track'; track: Track }
     | { kind: 'playlist'; playlist: Playlist }
-    | { kind: 'action'; id: 'toggle-mini'; label: string; hint: string };
+    | { kind: 'action'; id: 'toggle-mini' | 'open-settings'; label: string; hint: string };
 
   let items = $derived.by<PaletteItem[]>(() => {
     const out: PaletteItem[] = [];
@@ -46,6 +46,12 @@
       id: 'toggle-mini',
       label: uiStore.miniPlayer ? t('palette.exitMini') : t('palette.enterMini'),
       hint: 'Ctrl+M',
+    });
+    out.push({
+      kind: 'action',
+      id: 'open-settings',
+      label: t('palette.openSettings'),
+      hint: 'Ctrl+,',
     });
     return out;
   });
@@ -102,6 +108,9 @@
       uiStore.closePalette();
     } else if (item.id === 'toggle-mini') {
       void uiStore.toggleMiniPlayer();
+      uiStore.closePalette();
+    } else if (item.id === 'open-settings') {
+      uiStore.navigate('settings');
       uiStore.closePalette();
     }
   }
@@ -250,7 +259,7 @@
               <span class="shrink-0 text-[11px] text-[var(--secondary)]">{t('palette.playlist')}</span>
             {:else}
               <div class="flex min-w-0 items-center gap-2.5">
-                <Icon name="refresh" size={13} class="shrink-0 text-[var(--on-surface-muted)]" />
+                <Icon name={item.id === 'open-settings' ? 'settings' : 'refresh'} size={13} class="shrink-0 text-[var(--on-surface-muted)]" />
                 <span class="truncate text-[12px] text-[var(--on-surface)]">{item.label}</span>
               </div>
               <span class="shrink-0 text-[10.5px] text-[var(--outline)] limusc-mono-nums">{item.hint}</span>
