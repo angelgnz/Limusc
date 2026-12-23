@@ -1,3 +1,4 @@
+import { SvelteMap } from 'svelte/reactivity';
 import * as api from '../api/commands';
 import type { Album, Artist, MediaProvider, Playlist, ProviderFilter, SearchResults, Track } from '../types';
 import { extractErrorMessage } from '../utils/colorExtract';
@@ -12,7 +13,7 @@ class LibraryStore {
   selectedAlbumTracks = $state<Track[]>([]);
   selectedPlaylist = $state<Playlist | null>(null);
   selectedPlaylistTracks = $state<Track[]>([]);
-  coverUrls = $state<Record<string, string>>({});
+  coverUrls = new SvelteMap<string, string>();
   searchResults = $state<SearchResults>({ artists: [], albums: [], tracks: [], playlists: [] });
   albumsLoading = $state(false);
   artistsLoading = $state(false);
@@ -171,17 +172,17 @@ class LibraryStore {
     if (coverPath) {
       return api.filePathToAssetUrl(coverPath);
     }
-    if (thumbKey && this.coverUrls[thumbKey]) {
-      return this.coverUrls[thumbKey];
-    }
-    if (thumbKey && !this.inflightCovers.has(thumbKey)) {
+    if (!thumbKey) return null;
+    const cached = this.coverUrls.get(thumbKey);
+    if (cached) return cached;
+    if (!this.inflightCovers.has(thumbKey)) {
       this.inflightCovers.add(thumbKey);
       api
         .getCoverPath(thumbKey, 400)
         .then((localPath) => {
           const url = api.filePathToAssetUrl(localPath);
           if (url) {
-            this.coverUrls = { ...this.coverUrls, [thumbKey]: url };
+            this.coverUrls.set(thumbKey, url);
           }
         })
         .catch(() => {

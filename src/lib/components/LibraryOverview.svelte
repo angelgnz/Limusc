@@ -223,7 +223,7 @@
                       }}
                       class="flex flex-1 cursor-pointer flex-col text-left"
                     >
-                      <div class="relative aspect-square w-full overflow-hidden rounded-[2px] bg-[var(--surface-high)]">
+                      <div class="relative aspect-square w-full overflow-hidden rounded-[2px] limusc-skeleton">
                         {#if coverFor(album)}
                           <img
                             src={coverFor(album)}
@@ -231,11 +231,13 @@
                             width="240"
                             height="240"
                             loading="lazy"
+                            decoding="async"
                             draggable="false"
-                            class="h-full w-full object-cover"
+                            class="limusc-cover-img h-full w-full object-cover"
+                            onload={(e) => e.currentTarget.classList.add('is-loaded')}
                           />
-                        {:else}
-                          <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
+                        {:else if !album.thumbKey}
+                          <div class="flex h-full w-full items-center justify-center bg-[var(--surface-high)] text-[var(--outline)]">
                             <Icon name="disc" size={32} />
                           </div>
                         {/if}
@@ -330,7 +332,7 @@
                   }}
                   class="limusc-draggable flex items-center gap-2.5 rounded-[4px] border border-[var(--outline-variant)] bg-[var(--surface-low)] p-2 text-left transition-colors hover:border-[var(--secondary)]"
                 >
-                  <div class="h-12 w-12 shrink-0 overflow-hidden rounded-[2px] bg-[var(--surface-high)]">
+                  <div class="h-12 w-12 shrink-0 overflow-hidden rounded-[2px] limusc-skeleton">
                     {#if coverFor(album)}
                       <img
                         src={coverFor(album)}
@@ -338,11 +340,13 @@
                         width="180"
                         height="180"
                         loading="lazy"
+                        decoding="async"
                         draggable="false"
-                        class="h-full w-full object-cover"
+                        class="limusc-cover-img h-full w-full object-cover"
+                        onload={(e) => e.currentTarget.classList.add('is-loaded')}
                       />
-                    {:else}
-                      <div class="flex h-full w-full items-center justify-center text-[var(--outline)]">
+                    {:else if !album.thumbKey}
+                      <div class="flex h-full w-full items-center justify-center bg-[var(--surface-high)] text-[var(--outline)]">
                         <Icon name="disc" size={18} />
                       </div>
                     {/if}
