@@ -125,7 +125,36 @@ Cada visualización adapta en tiempo real los colores de la interfaz (y del cass
 
 ## Instalación
 
-Los paquetes precompilados para Linux (`.deb`, `.rpm`, Arch `.pkg.tar.zst` y `.tar.gz` portable, junto con `SHA256SUMS.txt`) se publican en [GitHub Releases](https://github.com/angelgnz/Limusc/releases).
+### Repositorio firmado con GPG (`angelgnz // pkg`)
+
+Limusc está disponible con actualizaciones automáticas desde **[angelgnz.github.io/packages/#limusc](https://angelgnz.github.io/packages/#limusc)** para Ubuntu/Debian (`apt`), Fedora (`dnf` / `rpm-ostree`), openSUSE (`zypper`) y Arch Linux (`pacman`):
+
+- **Ubuntu / Debian / Mint / Pop!_OS:**
+  ```bash
+  curl -fsSL https://angelgnz.github.io/packages/gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/angelgnz-packages.gpg
+  echo "deb [arch=amd64 signed-by=/usr/share/keyrings/angelgnz-packages.gpg] https://angelgnz.github.io/packages/apt stable main" | sudo tee /etc/apt/sources.list.d/angelgnz-packages.list
+  sudo apt update && sudo apt install limusc
+  ```
+- **Fedora (`dnf` / `rpm-ostree`):**
+  ```bash
+  sudo curl -fsSL https://angelgnz.github.io/packages/rpm/angelgnz-packages.repo -o /etc/yum.repos.d/angelgnz-packages.repo
+  sudo dnf install limusc
+  ```
+- **openSUSE (`zypper`):**
+  ```bash
+  sudo rpm --import https://angelgnz.github.io/packages/gpg.key
+  sudo zypper ar -f https://angelgnz.github.io/packages/rpm angelgnz-packages
+  sudo zypper refresh && sudo zypper in limusc
+  ```
+- **Arch Linux / EndeavourOS / CachyOS (`pacman`):**
+  ```bash
+  curl -fsSL https://angelgnz.github.io/packages/gpg.key | sudo pacman-key --add -
+  sudo pacman-key --lsign-key 4663D045FAB8BFB786EFCDE1246A5814FD9D8BB8
+  grep -qxF '[angelgnz]' /etc/pacman.conf || printf '\n[angelgnz]\nSigLevel = Required DatabaseOptional\nServer = https://angelgnz.github.io/packages/arch/$arch\n' | sudo tee -a /etc/pacman.conf
+  sudo pacman -Syu limusc
+  ```
+
+También puedes descargar los paquetes individuales (`.deb`, `.rpm`, `.pkg.tar.zst`, `.tar.gz` portable y `SHA256SUMS.txt`) desde [GitHub Releases](https://github.com/angelgnz/Limusc/releases).
 
 ## Requisitos del sistema (Linux)
 

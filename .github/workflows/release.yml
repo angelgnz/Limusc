@@ -166,6 +166,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [build-deb-rpm-tarball, build-arch]
     steps:
+      - uses: actions/checkout@v7
+
       - name: Download all package artifacts
         uses: actions/download-artifact@v8
         with:
@@ -191,3 +193,59 @@ jobs:
         with:
           files: release-assets/*
           generate_release_notes: true
+
+      - name: Publish packages to angelgnz/packages repository
+        env:
+          PACKAGES_DEPLOY_KEY: ${{ secrets.PACKAGES_DEPLOY_KEY }}
+          PACKAGES_GPG_PRIVATE_KEY: ${{ secrets.PACKAGES_GPG_PRIVATE_KEY }}
+          PACKAGES_GPG_KEY_ID: ${{ secrets.PACKAGES_GPG_KEY_ID }}
+        run: |
+          if [ -z "$PACKAGES_DEPLOY_KEY" ] || [ -z "$PACKAGES_GPG_PRIVATE_KEY" ] || [ -z "$PACKAGES_GPG_KEY_ID" ]; then
+            echo "Skipping central package repository publish (missing secrets)"
+            exit 0
+          fi
+
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dpkg-dev \
+            apt-utils \
+            rpm \
+            createrepo-c \
+            zstd \
+            gnupg \
+            jq
+
+          if [[ "$GITHUB_REF_NAME" == v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(jq -r .version src-tauri/tauri.conf.json)"
+          fi
+
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          chmod 700 "$TMP_DIR"
+
+          export GNUPGHOME="$TMP_DIR/gnupg"
+          mkdir -p "$GNUPGHOME"
+          chmod 700 "$GNUPGHOME"
+          printf '%s\n' "$PACKAGES_GPG_PRIVATE_KEY" | gpg --batch --import
+
+          mkdir -p "$TMP_DIR/ssh"
+          chmod 700 "$TMP_DIR/ssh"
+          printf '%s\n' "$PACKAGES_DEPLOY_KEY" > "$TMP_DIR/ssh/id_ed25519"
+          chmod 600 "$TMP_DIR/ssh/id_ed25519"
+          export GIT_SSH_COMMAND="ssh -i $TMP_DIR/ssh/id_ed25519 -o UserKnownHostsFile=$TMP_DIR/ssh/known_hosts -o StrictHostKeyChecking=accept-new"
+
+          git clone --depth 1 --branch main git@github.com:angelgnz/packages.git "$TMP_DIR/packages-repo"
+          bash packaging/repo/publish-repo.sh release-assets "$TMP_DIR/packages-repo" "$PACKAGES_GPG_KEY_ID"
+
+          cd "$TMP_DIR/packages-repo"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to publish to angelgnz/packages"
+          else
+            git commit -m "chore(repo): publish limusc v${VERSION}"
+            git push origin main
+          fi
