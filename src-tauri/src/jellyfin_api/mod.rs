@@ -18,7 +18,7 @@ use crate::models::{
 
 const JF_CLIENT: &str = "Limusc";
 const JF_DEVICE: &str = "Linux Desktop";
-const JF_VERSION: &str = "0.1.0";
+const JF_VERSION: &str = "0.1.1";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct PersistedJellyfinAuth {

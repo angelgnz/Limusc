@@ -17,7 +17,7 @@ use crate::models::{
 };
 
 const PLEX_PRODUCT: &str = "Limusc";
-const PLEX_VERSION: &str = "0.1.0";
+const PLEX_VERSION: &str = "0.1.1";
 const PLEX_PLATFORM: &str = "Linux";
 const PLEX_DEVICE: &str = "Linux Desktop";
 const PLEX_TV_BASE: &str = "https://plex.tv";

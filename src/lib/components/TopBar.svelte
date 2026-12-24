@@ -46,7 +46,7 @@
         LIMUSC
       </span>
       <span class="hidden text-[11px] text-[var(--on-surface-muted)] limusc-mono-nums sm:inline">
-        v0.1.0
+        v0.1.1
       </span>
     </div>
 
