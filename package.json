@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@sveltejs/ts-content-mapper": "^0.2.2",
-    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@tailwindcss/vite": "^4.1.0",
     "@tauri-apps/cli": "^2.5.0",
     "esbuild": "^0.27.2",
